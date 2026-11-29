@@ -29,9 +29,10 @@ column as a \code{mixcel} vector. \code{mixcel()} makes one from a vector of val
 of one type; combine them with \code{\link[=c]{c()}} to mix types.
 }
 \details{
-In a tibble, the column type shows the type of the values and whether they
-are styled: \verb{<chr(sty)>} for styled text, \verb{<dbl(unsty)>} for numbers
-without formatting, \verb{<mix(sty)>} for a column of mixed types.
+In a tibble, the column type is the type of the values, as for the plain
+vector of \code{\link[=cell_value]{cell_value()}}, marked with \code{~} if the cells are styled:
+\verb{<chr~>} for styled text, \verb{<dbl>} for numbers without formatting,
+\verb{<vecvec~>} for a styled column of mixed types.
 
 \code{class_mixcel} is the S7 class, a subclass of \link[vecvec:class_vecvec]{vecvec::class_vecvec}.
 }

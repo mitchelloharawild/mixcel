@@ -23,8 +23,8 @@
 * `read_mixcel()` now keeps every cell's formatting: each column is a
   `mixcel` vector, a vecvec of cells that each keep their own value, type
   and style (blank cells keep their style too). Column types show the type
-  of the values and whether they are styled, e.g. `<chr(sty)>` or
-  `<mix(sty)>`. `cell_value()` gives the values as before (plain vectors for
+  of the values, marked with `~` if the cells are styled, e.g. `<chr~>` or
+  `<vecvec~>` for mixed types. `cell_value()` gives the values as before (plain vectors for
   single-type columns, vecvecs for mixed ones) and `cell_style()` the styles.
 * New `stylish` vectors of cell styles (font, number format, fill, borders,
   alignment, protection), with `style_table()` and accessors such as

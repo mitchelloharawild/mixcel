@@ -37,6 +37,7 @@ BugReports: https://github.com/mitchelloharawild/mixcel/issues
 Imports:
     cellranger,
     cli,
+    pillar,
     rlang,
     S7 (>= 0.2.2),
     tibble,
