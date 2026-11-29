@@ -119,6 +119,7 @@ test_that("comments are a zero-row data frame when there are none", {
   for (ext in c("xlsx", "xls")) {
     empty <- comments_df(integer(), integer(), character(), character(), logical())
     expect_identical(read_meta(sheet = 2, ext = ext)$comments, empty)
+    expect_identical(read_meta(range = "A3:A8", ext = ext)$comments, empty)
     expect_identical(read_meta(range = "D6:E8", ext = ext)$comments, empty)
     expect_identical(
       read_mixcel_raw_(test_sheet(paste0("empty-sheets.", ext)))$comments,
@@ -152,4 +153,33 @@ test_that("xlsx legacy and threaded comments are read for the area", {
     )
   )
   expect_identical(read_meta(range = "C2:C4")$comments$row, 4L)
+})
+
+test_that("xls comments are read from NOTE/TXO records", {
+  # LibreOffice writes "Unknown Author" for comments imported from xlsx, and
+  # turns the threaded comment into its legacy placeholder text
+  comments <- read_meta(ext = "xls")$comments
+  expect_identical(comments$row, c(2L, 4L, 5L))
+  expect_identical(comments$col, c(1L, 3L, 2L))
+  expect_identical(comments$author, rep("Unknown Author", 3))
+  expect_identical(comments$text[1:2], c("Plain note", "Bob:\nrich & text"))
+  expect_match(comments$text[3], "^\\[Threaded comment\\].*Is this right\\?")
+  expect_identical(comments$threaded, rep(FALSE, 3))
+
+  expect_identical(read_meta(range = "A4:E11", ext = "xls")$comments$row, c(4L, 5L, 11L))
+  expect_identical(read_meta(range = "E11", ext = "xls")$comments$text, "Outside")
+})
+
+test_that("comment text is decoded in full: UTF-16 and CONTINUE records", {
+  long_text <- paste(sprintf("%04d", 0:1999), collapse = " ")
+  for (ext in c("xlsx", "xls")) {
+    comments <- read_meta(sheet = 3, col_names = FALSE, ext = ext)$comments
+    expect_identical(comments$row, 1:2)
+    expect_identical(comments$text[1], "Größe 日本語 ✓")
+    expect_identical(comments$text[2], long_text)
+  }
+  expect_identical(
+    read_meta(sheet = 3, ext = "xlsx")$comments$author,
+    rep("Ann Örtegren", 2)
+  )
 })

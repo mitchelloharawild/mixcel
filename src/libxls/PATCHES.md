@@ -53,3 +53,20 @@ and list it here.
   mode. mixcel uses it for the height (and default hidden state) of rows that
   have no ROW record (`XlsCellSet::meta()`). The sheet is `calloc`-ed, so
   `has_defrowheight` is 0 without the record.
+* Cell comments (BIFF8). `xlsstruct.h`: new types `st_note` (NOTE records:
+  `row`, `col`, object `id`, `author`) and `st_txo` (TXO text: object `id`,
+  `text`), and fields `notes` and `txos` at the end of `xlsWorkSheet`.
+  `xls.c`: new static functions `xls_mx_addNote()` and `xls_mx_addTxo()`;
+  in `xls_parseWorkSheet()`, a block before the main `switch` (only for
+  BIFF8, `!is5ver`) that tracks the last OBJ record's `ftCmo` (`ot == 0x19`
+  is a comment, and its `id`), starts a TXO's text after a comment OBJ
+  (`cchText` at offset 10), appends the text of the following CONTINUE
+  records (each starts with an `fHighByte` flag: 8-bit characters are
+  widened to UTF-16LE, so the text is decoded once with `unicode_decode()`)
+  until `cchText` characters are read, and stores NOTE records (the author
+  via `get_string()`). A TXO cut short by another record keeps what was
+  read. `xls_close_WS()` frees both arrays and their strings. Upstream skips
+  these records, so comments were lost. Size checks: every field read is
+  within the record; CONTINUE copies are clamped to the remaining `cchText`.
+  mixcel joins notes to text on the object id (`XlsCellSet::comments()`).
+  BIFF5 NOTE records (text inline, no TXO) are not read.

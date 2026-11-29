@@ -521,6 +521,39 @@ typedef struct xlsWorkBook
 }
 xlsWorkBook;
 
+/* --- mixcel --- */
+/* Cell comments (BIFF8 only): NOTE records ([MS-XLS] 2.4.179) and the text
+ * of TXO records ([MS-XLS] 2.4.329) that follow a comment OBJ record
+ * ([MS-XLS] 2.4.181, ftCmo ot = 0x19), keyed by the object id. A note's
+ * text is the txo with the same id. Strings are UTF-8, owned by the sheet,
+ * freed by xls_close_WS(). */
+typedef struct st_note
+{
+    DWORD count;
+    struct st_note_data
+    {
+        WORD    row;
+        WORD    col;
+        WORD    id;         /* idObj */
+        char *  author;
+    }
+    * note;
+}
+st_note;
+
+typedef struct st_txo
+{
+    DWORD count;
+    struct st_txo_data
+    {
+        WORD    id;         /* id of the comment OBJ record before the TXO */
+        char *  text;
+    }
+    * txo;
+}
+st_txo;
+/* --- end mixcel --- */
+
 typedef struct xlsWorkSheet
 {
     DWORD		filepos;
@@ -535,6 +568,9 @@ typedef struct xlsWorkSheet
     WORD        defrowheight;
     WORD        defrowflags;
     BYTE        has_defrowheight;
+    /* comments (see st_note) */
+    st_note     notes;
+    st_txo      txos;
     /* --- end mixcel --- */
 }
 xlsWorkSheet;

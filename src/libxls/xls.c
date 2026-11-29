@@ -1297,6 +1297,50 @@ static xls_error_t xls_formatColumn(xlsWorkSheet* pWS)
     return LIBXLS_OK;
 }
 
+/* --- mixcel --- */
+/* Comments: NOTE and TXO records (BIFF8). See st_note in xlsstruct.h. */
+static xls_error_t xls_mx_addNote(xlsWorkSheet* pWS, BOF* bof, BYTE* buf)
+{
+    struct st_note_data *new_notes, *tmp;
+    /* rw, col, grbit, idObj, then the author as an XLUnicodeString */
+    if (bof->size < 8)
+        return LIBXLS_OK;
+    new_notes = realloc(pWS->notes.note, (pWS->notes.count+1)*sizeof(struct st_note_data));
+    if (new_notes == NULL)
+        return LIBXLS_ERROR_MALLOC;
+    pWS->notes.note = new_notes;
+    tmp = &pWS->notes.note[pWS->notes.count];
+    tmp->row = buf[0] + (buf[1] << 8);
+    tmp->col = buf[2] + (buf[3] << 8);
+    tmp->id = buf[6] + (buf[7] << 8);
+    tmp->author = get_string((char *)buf + 8, bof->size - 8, 1, pWS->workbook);
+    pWS->notes.count++;
+    return LIBXLS_OK;
+}
+
+/* utf16 holds nchars UTF-16LE code units */
+static xls_error_t xls_mx_addTxo(xlsWorkSheet* pWS, WORD id, const BYTE* utf16, DWORD nchars)
+{
+    struct st_txo_data *new_txos, *tmp;
+    char *text = nchars ? unicode_decode((const char *)utf16, nchars*2, pWS->workbook) : NULL;
+    if (text == NULL)
+        text = strdup("");
+    if (text == NULL)
+        return LIBXLS_ERROR_MALLOC;
+    new_txos = realloc(pWS->txos.txo, (pWS->txos.count+1)*sizeof(struct st_txo_data));
+    if (new_txos == NULL) {
+        free(text);
+        return LIBXLS_ERROR_MALLOC;
+    }
+    pWS->txos.txo = new_txos;
+    tmp = &pWS->txos.txo[pWS->txos.count];
+    tmp->id = id;
+    tmp->text = text;
+    pWS->txos.count++;
+    return LIBXLS_OK;
+}
+/* --- end mixcel --- */
+
 xls_error_t xls_parseWorkSheet(xlsWorkSheet* pWS)
 {
     if(!pWS) return LIBXLS_ERROR_NULL_ARGUMENT;
@@ -1309,6 +1353,18 @@ xls_error_t xls_parseWorkSheet(xlsWorkSheet* pWS)
 
 	struct st_cell_data *cell = NULL;
 	xlsWorkBook *pWB = pWS->workbook;
+
+    /* --- mixcel --- */
+    /* comment parsing state: the last OBJ record (id, and whether it is a
+     * comment), and the TXO whose text is being read from CONTINUE records
+     * (mx_txt holds mx_txt_have of mx_txt_need UTF-16LE code units) */
+    WORD mx_obj_id = 0;
+    int mx_obj_note = 0;
+    int mx_in_txo = 0;
+    WORD mx_txo_id = 0;
+    BYTE *mx_txt = NULL;
+    DWORD mx_txt_have = 0, mx_txt_need = 0;
+    /* --- end mixcel --- */
 
     verbose ("xls_parseWorkSheet");
 
@@ -1361,6 +1417,82 @@ xls_error_t xls_parseWorkSheet(xlsWorkSheet* pWS)
 
 		if(xls_debug)
 			xls_showBOF(&tmp);
+
+        /* --- mixcel --- */
+        /* a TXO's text ends with its last CONTINUE record; keep what was
+         * read if another record cuts it short */
+        if (mx_in_txo && tmp.id != XLS_RECORD_CONTINUE) {
+            mx_in_txo = 0;
+            if ((retval = xls_mx_addTxo(pWS, mx_txo_id, mx_txt, mx_txt_have)) != LIBXLS_OK)
+                goto cleanup;
+        }
+        if (!pWB->is5ver) {
+            switch (tmp.id)
+            {
+            case XLS_RECORD_OBJ:
+                /* first subrecord is ftCmo: ft = 0x15, cb, ot, id */
+                if (tmp.size >= 8 && buf[0] == 0x15 && buf[1] == 0) {
+                    mx_obj_note = (buf[4] + (buf[5] << 8)) == 0x19;
+                    mx_obj_id = buf[6] + (buf[7] << 8);
+                } else {
+                    mx_obj_note = 0;
+                }
+                break;
+            case XLS_RECORD_TXO:
+                /* cchText at offset 10; the text follows in CONTINUE records */
+                if (mx_obj_note && tmp.size >= 12) {
+                    mx_obj_note = 0;
+                    mx_txo_id = mx_obj_id;
+                    mx_txt_need = buf[10] + (buf[11] << 8);
+                    mx_txt_have = 0;
+                    if (mx_txt_need == 0) {
+                        if ((retval = xls_mx_addTxo(pWS, mx_txo_id, NULL, 0)) != LIBXLS_OK)
+                            goto cleanup;
+                    } else {
+                        BYTE *new_txt = realloc(mx_txt, 2*mx_txt_need);
+                        if (new_txt == NULL) {
+                            retval = LIBXLS_ERROR_MALLOC;
+                            goto cleanup;
+                        }
+                        mx_txt = new_txt;
+                        mx_in_txo = 1;
+                    }
+                }
+                break;
+            case XLS_RECORD_CONTINUE:
+                /* each text CONTINUE starts with fHighByte: 0 = 8-bit
+                 * characters (the low bytes of UTF-16), 1 = UTF-16LE */
+                if (mx_in_txo && tmp.size >= 1) {
+                    DWORD k, n;
+                    if (buf[0] & 0x01) {
+                        n = (tmp.size - 1) / 2;
+                        if (n > mx_txt_need - mx_txt_have)
+                            n = mx_txt_need - mx_txt_have;
+                        memcpy(mx_txt + 2*mx_txt_have, buf + 1, 2*n);
+                    } else {
+                        n = tmp.size - 1;
+                        if (n > mx_txt_need - mx_txt_have)
+                            n = mx_txt_need - mx_txt_have;
+                        for (k = 0; k < n; k++) {
+                            mx_txt[2*(mx_txt_have + k)] = buf[1 + k];
+                            mx_txt[2*(mx_txt_have + k) + 1] = 0;
+                        }
+                    }
+                    mx_txt_have += n;
+                    if (mx_txt_have >= mx_txt_need) {
+                        mx_in_txo = 0;
+                        if ((retval = xls_mx_addTxo(pWS, mx_txo_id, mx_txt, mx_txt_have)) != LIBXLS_OK)
+                            goto cleanup;
+                    }
+                }
+                break;
+            case XLS_RECORD_NOTE:
+                if ((retval = xls_mx_addNote(pWS, &tmp, buf)) != LIBXLS_OK)
+                    goto cleanup;
+                break;
+            }
+        }
+        /* --- end mixcel --- */
 
         switch (tmp.id)
         {
@@ -1472,9 +1604,17 @@ xls_error_t xls_parseWorkSheet(xlsWorkSheet* pWS)
     }
     while ((!pWS->workbook->olestr->eof)&&(tmp.id!=XLS_RECORD_EOF));
 
+    /* --- mixcel --- */
+    if (mx_in_txo)
+        retval = xls_mx_addTxo(pWS, mx_txo_id, mx_txt, mx_txt_have);
+    /* --- end mixcel --- */
+
 cleanup:
     if (buf)
         free(buf);
+    /* --- mixcel --- */
+    free(mx_txt);
+    /* --- end mixcel --- */
 
     return retval;
 }
@@ -1764,6 +1904,18 @@ void xls_close_WS(xlsWorkSheet* pWS)
     {
         free(pWS->colinfo.col);
     }
+
+    /* --- mixcel --- */
+    {
+        DWORD i;
+        for (i=0; i<pWS->notes.count; ++i)
+            free(pWS->notes.note[i].author);
+        free(pWS->notes.note);
+        for (i=0; i<pWS->txos.count; ++i)
+            free(pWS->txos.txo[i].text);
+        free(pWS->txos.txo);
+    }
+    /* --- end mixcel --- */
     free(pWS);
 }
 

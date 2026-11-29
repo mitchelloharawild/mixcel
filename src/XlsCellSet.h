@@ -193,9 +193,30 @@ public:
     return out;
   }
 
-  // mixcel: comments on cells inside the area (none yet)
-  SheetComments comments(const SheetArea& area, const XlsWorkBook& wb) const {
-    return SheetComments();
+  // mixcel: comments on cells inside the area, from the patched libxls
+  // (pWS_->notes and pWS_->txos, BIFF8 only: a BIFF5 file has none). A NOTE
+  // record gives the cell, the author and the id of its comment object; the
+  // text is that object's TXO record ("" if it has none). xls comments are
+  // never threaded (Excel saves threaded comments as their legacy
+  // placeholder).
+  SheetComments comments(const SheetArea& area, const XlsWorkBook&) const {
+    SheetComments out;
+    if (area.empty()) return out;
+    for (xls::DWORD k = 0; k < pWS_->notes.count; ++k) {
+      const xls::st_note::st_note_data& note = pWS_->notes.note[k];
+      if (!area.contains(note.row, note.col)) continue;
+      const char* text = "";
+      for (xls::DWORD t = 0; t < pWS_->txos.count; ++t) {
+        if (pWS_->txos.txo[t].id == note.id) {
+          text = pWS_->txos.txo[t].text;
+          break;
+        }
+      }
+      bool hasAuthor = note.author != NULL;
+      out.add(note.row, note.col, hasAuthor ? note.author : "", hasAuthor,
+              text, false);
+    }
+    return out;
   }
 
 private:

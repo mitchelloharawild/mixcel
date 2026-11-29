@@ -19,6 +19,9 @@
 #              B5 threaded (Carol, reply by Dave) + its legacy placeholder;
 #              E11 legacy (outside)
 # Sheet2 has no comments part and no metadata.
+# Sheet3 has legacy comments that test the xls TXO decoding: A1 non-Latin-1
+# text (UTF-16 in xls), A2 a 10000-character text (split over several
+# CONTINUE records in xls).
 
 dir <- tempfile("xlsx")
 put <- function(file, text) {
@@ -41,6 +44,8 @@ put("[Content_Types].xml", c(
   sprintf('<Override PartName="/xl/workbook.xml" ContentType="%s.sheet.main+xml"/>', ct),
   sprintf('<Override PartName="/xl/worksheets/sheet1.xml" ContentType="%s.worksheet+xml"/>', ct),
   sprintf('<Override PartName="/xl/worksheets/sheet2.xml" ContentType="%s.worksheet+xml"/>', ct),
+  sprintf('<Override PartName="/xl/worksheets/sheet3.xml" ContentType="%s.worksheet+xml"/>', ct),
+  sprintf('<Override PartName="/xl/comments2.xml" ContentType="%s.comments+xml"/>', ct),
   sprintf('<Override PartName="/xl/comments1.xml" ContentType="%s.comments+xml"/>', ct),
   '<Override PartName="/xl/threadedComments/threadedComment1.xml" ContentType="application/vnd.ms-excel.threadedcomments+xml"/>',
   '<Override PartName="/xl/persons/person.xml" ContentType="application/vnd.ms-excel.person+xml"/>',
@@ -56,7 +61,8 @@ put("xl/workbook.xml", c(
   xml,
   sprintf('<workbook %s xmlns:r="%s">', ns, rel),
   '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/>',
-  '<sheet name="Sheet2" sheetId="2" r:id="rId2"/></sheets>',
+  '<sheet name="Sheet2" sheetId="2" r:id="rId2"/>',
+  '<sheet name="Sheet3" sheetId="3" r:id="rId4"/></sheets>',
   '</workbook>'
 ))
 put("xl/_rels/workbook.xml.rels", c(
@@ -65,6 +71,7 @@ put("xl/_rels/workbook.xml.rels", c(
   sprintf('<Relationship Id="rId1" Type="%s/worksheet" Target="worksheets/sheet1.xml"/>', rel),
   sprintf('<Relationship Id="rId2" Type="%s/worksheet" Target="worksheets/sheet2.xml"/>', rel),
   sprintf('<Relationship Id="rId3" Type="%s/person" Target="persons/person.xml"/>', rel17),
+  sprintf('<Relationship Id="rId4" Type="%s/worksheet" Target="worksheets/sheet3.xml"/>', rel),
   '</Relationships>'
 ))
 
@@ -185,6 +192,38 @@ put("xl/drawings/vmlDrawing1.vml", c(
   '<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe">',
   '<v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>',
   shape(1, 0), shape(3, 2), shape(4, 1), shape(10, 4),
+  '</xml>'
+))
+
+put("xl/worksheets/sheet3.xml", c(
+  xml,
+  sprintf('<worksheet %s xmlns:r="%s">', ns, rel),
+  '<sheetData>', row(1, str("A1", "x")), row(2, num("A2", 1)), '</sheetData>',
+  '<legacyDrawing r:id="rId2"/>',
+  '</worksheet>'
+))
+put("xl/worksheets/_rels/sheet3.xml.rels", c(
+  xml,
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+  sprintf('<Relationship Id="rId1" Type="%s/comments" Target="/xl/comments2.xml"/>', rel),
+  sprintf('<Relationship Id="rId2" Type="%s/vmlDrawing" Target="../drawings/vmlDrawing2.vml"/>', rel),
+  '</Relationships>'
+))
+long_text <- paste(sprintf("%04d", 0:1999), collapse = " ")
+put("xl/comments2.xml", c(
+  xml,
+  sprintf('<comments %s>', ns),
+  '<authors><author>Ann \u00d6rtegren</author></authors>',
+  '<commentList>',
+  '<comment ref="A1" authorId="0"><text><t>Gr\u00f6\u00dfe \u65e5\u672c\u8a9e \u2713</t></text></comment>',
+  sprintf('<comment ref="A2" authorId="0"><text><t>%s</t></text></comment>', long_text),
+  '</commentList></comments>'
+))
+put("xl/drawings/vmlDrawing2.vml", c(
+  '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">',
+  '<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe">',
+  '<v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>',
+  shape(0, 0), shape(1, 0),
   '</xml>'
 ))
 

@@ -221,7 +221,10 @@ read_mixcel_ <- function(
 #'   unknown. xlsx: legacy comments (`xl/commentsN.xml`, rich-text runs
 #'   concatenated) and threaded comments (`threaded = TRUE`, one row per
 #'   comment and reply, root first, authors from the persons part). A cell
-#'   with a threaded comment drops its legacy placeholder comment.
+#'   with a threaded comment drops its legacy placeholder comment. xls
+#'   (BIFF8): NOTE records (cell, author) joined to the TXO text of their
+#'   comment object, via a libxls patch; never threaded. BIFF5 files give
+#'   zero rows.
 #' * `sheet`: a list describing the sheet and the area read. All row and
 #'   column numbers are sheet-absolute and 1-based. "The area" is
 #'   `header_row` (if any) plus `rows`, by `cols`; metadata is returned only
