@@ -12,8 +12,10 @@
 
 # Header cells -> node ids -----------------------------------------------------
 
+# `origin` is the sheet row and column of the block's top-left cell, used to
+# name merges in warnings.
 #' @noRd
-header_nodes <- function(labels, merges, span = "merged") {
+header_nodes <- function(labels, merges, span = "merged", origin = c(1L, 1L)) {
   k <- nrow(labels)
   p <- ncol(labels)
   nodes <- matrix(NA_integer_, k, p)
@@ -64,10 +66,12 @@ header_nodes <- function(labels, merges, span = "merged") {
       run <- parent_run(a)
       c2 <- min(m$c2[[i]], run[[2]])
       if (c2 < m$c2[[i]]) {
+        ref <- a1_range(
+          m$first_row[[i]] + origin[[1]] - 1L, m$first_col[[i]] + origin[[2]] - 1L,
+          m$last_row[[i]] + origin[[1]] - 1L, m$last_col[[i]] + origin[[2]] - 1L
+        )
         cli::cli_warn(c(
-          "Merged header cell at row {m$first_row[[i]]}, columns
-           {m$first_col[[i]]}-{m$last_col[[i]]} crosses the edge of the
-           header cell above it.",
+          "Merged header cell {ref} crosses the edge of the header cell above it.",
           "i" = "Treating the cells outside it as not merged."
         ), call = NULL)
       }
@@ -111,6 +115,13 @@ header_nodes <- function(labels, merges, span = "merged") {
   used <- sort(unique(nodes[!is.na(nodes)]))
   nodes[] <- match(nodes, used)
   list(nodes = nodes, labels = node_labels[used])
+}
+
+a1_range <- function(r1, c1, r2, c2) {
+  paste0(
+    cellranger::num_to_letter(c1), r1, ":",
+    cellranger::num_to_letter(c2), r2
+  )
 }
 
 # Node ids -> tree --------------------------------------------------------------

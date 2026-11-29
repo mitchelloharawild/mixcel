@@ -6,6 +6,7 @@
 # headers.xls is headers.xlsx converted by LibreOffice, from
 # tests/testthat/sheets:
 #   soffice --headless --convert-to xls headers.xlsx
+# Both files are also copied to inst/extdata/ for the read_mixcel() examples.
 #
 # Numbers are stored as numbers, text as inline strings. In the layouts below
 # "(blank)" means no cell at all and [A1:B2] marks a merge (the value sits in

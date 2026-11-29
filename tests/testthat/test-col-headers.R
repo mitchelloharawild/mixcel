@@ -139,7 +139,7 @@ test_that("merges crossing their parent's edge are clipped with a warning", {
   merges <- mg(1, 1, 1, 3, 1, 4, 1, 5, 2, 1, 2, 4)
   expect_warning(
     tree <- tree_of(labels, merges),
-    "row 2, columns 1-4 crosses the edge"
+    "A2:D2 crosses the edge"
   )
   expect_identical(tree_str(tree), "Revenue{2020{a, b, c}}, Costs{d, 2021{e}}")
 })

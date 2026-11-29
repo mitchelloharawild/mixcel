@@ -28,7 +28,7 @@ test_that("wrong length column names are rejected", {
   )
   expect_error(
     read_mixcel(test_sheet("iris-excel-xls.xls"), col_names = NA),
-    "logical or character"
+    "`TRUE`, `FALSE`, a character vector or a list", fixed = TRUE
   )
 })
 
