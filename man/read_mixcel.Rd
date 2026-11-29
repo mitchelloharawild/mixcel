@@ -99,18 +99,24 @@ want to prevent such guessing.
 }
 \details{
 Unlike \code{\link[readxl:read_excel]{readxl::read_excel()}}, mixcel never guesses or coerces column
-types. Each cell keeps the type it has in the spreadsheet:
+types, and keeps each cell's formatting. Every column is a \link{mixcel}
+vector, in which each cell keeps its own value, type and style:
 \itemize{
-\item A column whose non-blank cells all have one type is returned as a plain
-vector of that type: double (numbers), \link[base:POSIXct]{POSIXct} in UTC
+\item Values are double (numbers), \link[base:POSIXct]{POSIXct} in UTC
 (date-formatted numbers), logical, character (text, kept exactly as
 stored, so numbers stored as text stay text) or \link{xl_error} (errors such
-as \verb{#N/A}). Blank cells are \code{NA}.
-\item A column with no values at all is a logical vector of \code{NA}.
-\item A column with more than one type is a mixed-type
-\link[vecvec:vecvec]{vecvec}, in which every cell keeps its own type and
-blank cells are \code{NA}.
+as \verb{#N/A}). Blank cells have no value but keep their style.
+\item Styles are \link{stylish} vectors: the font, number format, fill, borders,
+alignment and protection of each cell. Get them with \code{\link[=cell_style]{cell_style()}},
+\code{\link[=style_table]{style_table()}} or accessors such as \code{\link[=font_bold]{font_bold()}}.
+\item The column type shows the type of the values and whether they are
+styled, e.g. \verb{<chr(sty)>}, or \verb{<mix(sty)>} for a column of mixed types.
 }
+
+\code{\link[=cell_value]{cell_value()}} drops the styles: a column whose non-blank cells all have
+one type becomes a plain vector of that type (blank cells are \code{NA}), a
+column with no values a logical vector of \code{NA}, and a column with more than
+one type a mixed-type \link[vecvec:vecvec]{vecvec}.
 }
 \examples{
 datasets <- mixcel_example("datasets.xlsx")
@@ -123,10 +129,12 @@ read_mixcel(datasets, "mtcars")
 # Skip rows and use default column names
 read_mixcel(datasets, skip = 10, col_names = FALSE)
 
-# A column with disparate types is a mixed-type vecvec
+# Every cell keeps its own type and style
 df <- read_mixcel(mixcel_example("clippy.xlsx"))
 df
-df$value
+cell_value(df$value)
+cell_style(df$value)
+style_table(df$value)
 
 # Numbers stored as text, errors and dates keep their own types
 read_mixcel(mixcel_example("type-me.xlsx"), sheet = "numeric_coercion")

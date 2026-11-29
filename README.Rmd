@@ -43,12 +43,24 @@ pak::pak("mitchelloharawild/mixcel")
 ## Example
 
 mixcel reads a sheet like readxl, but never coerces a cell to its column's
-type. A column of one type is a plain vector; a column of mixed types is a
-vecvec, so the text, numbers and dates of a messy column stay as they were:
+type, and keeps its formatting. Every column is a `mixcel` vector of cells,
+so the text, numbers and dates of a messy column stay as they were, each
+with its style. The column type shows the type of the values (`mix` for
+mixed types) and whether they are styled:
 
 ```{r example}
 library(mixcel)
-read_mixcel(mixcel_example("clippy.xlsx"))
+df <- read_mixcel(mixcel_example("clippy.xlsx"))
+df
+```
+
+`cell_value()` and `cell_style()` take the cells apart, and `style_table()`
+gives every style property of each cell:
+
+```{r styles}
+cell_value(df$value)
+cell_style(df$value)
+style_table(df$value)[c("font_name", "font_size", "font_bold", "num_format")]
 ```
 
 Errors are kept as `xl_error` values rather than becoming `NA`:

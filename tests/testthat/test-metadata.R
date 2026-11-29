@@ -100,12 +100,12 @@ test_that("sizes are positive in a real file", {
 })
 
 test_that("read_mixcel() output is unaffected by the metadata", {
-  df <- read_mixcel(test_sheet("metadata.xlsx"))
+  df <- read_values(test_sheet("metadata.xlsx"))
   expect_named(df, letters[1:5])
   expect_identical(df$a, as.double(2:8))
   expect_identical(df$c, paste0("c", 2:8))
   expect_null(attributes(df)$sheet)
-  expect_identical(df, read_mixcel(test_sheet("metadata.xls")))
+  expect_identical(df, read_values(test_sheet("metadata.xls")))
 })
 
 comments_df <- function(row, col, author, text, threaded) {

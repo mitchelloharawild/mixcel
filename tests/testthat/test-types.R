@@ -1,9 +1,9 @@
 # Adapted from readxl's tests (test-coercion.R, test-col-types.R).
 # mixcel never coerces: every cell keeps its own type, without warnings.
 
-test_that("single-type columns are plain vectors [xls, xlsx]", {
+test_that("values of single-type columns are plain vectors [xls, xlsx]", {
   for (path in test_sheet(c("types.xls", "types.xlsx"))) {
-    expect_no_warning(df <- read_mixcel(path, sheet = "guess_me"))
+    expect_no_warning(df <- read_values(path, sheet = "guess_me"))
     expect_identical(df$blank, rep(NA, 5))
     expect_identical(df$boolean, c(TRUE, FALSE, NA, TRUE, FALSE))
     expect_identical(df$numeric, c(1, 2, NA, 3, 6))
@@ -17,16 +17,16 @@ test_that("single-type columns are plain vectors [xls, xlsx]", {
 test_that("xls and xlsx give identical results", {
   for (sheet in mixcel_sheets(test_sheet("types.xlsx"))) {
     expect_identical(
-      read_mixcel(test_sheet("types.xls"), sheet = sheet),
-      read_mixcel(test_sheet("types.xlsx"), sheet = sheet)
+      read_values(test_sheet("types.xls"), sheet = sheet),
+      read_values(test_sheet("types.xlsx"), sheet = sheet)
     )
   }
 })
 
-test_that("mixed columns become vecvecs that keep every cell's type", {
+test_that("values of mixed columns are vecvecs that keep every cell's type", {
   for (path in test_sheet(c("types.xls", "types.xlsx"))) {
     expect_no_warning(
-      df <- read_mixcel(path, sheet = "numeric_coercion")
+      df <- read_values(path, sheet = "numeric_coercion")
     )
     x <- df$numeric
     expect_true(vecvec::is_vecvec(x))
@@ -43,7 +43,7 @@ test_that("mixed columns become vecvecs that keep every cell's type", {
 
 test_that("a mixed num/text column keeps numbers and text apart [xls, xlsx]", {
   for (path in test_sheet(c("big-texty-numbers-xls.xls", "big-texty-numbers-xlsx.xlsx"))) {
-    df <- read_mixcel(path)
+    df <- read_values(path)
     expect_true(vecvec::is_vecvec(df$number))
     expect_identical(df$number[[1]], "blah blah")
     expect_identical(df$number[[2]], 2^31 - 1)
@@ -58,7 +58,7 @@ test_that("a mixed num/text column keeps numbers and text apart [xls, xlsx]", {
 
 test_that("text is kept exactly as stored", {
   for (path in test_sheet(c("types.xls", "types.xlsx"))) {
-    df <- read_mixcel(path, sheet = "text_coercion")
+    df <- read_values(path, sheet = "text_coercion")
     expect_identical(df$text[[1]], "cabbage")
     expect_identical(df$text[[3]], "F")
     expect_identical(df$text[[4]], TRUE)
@@ -69,7 +69,7 @@ test_that("text is kept exactly as stored", {
 
 test_that("booleans are logical, strings that look logical are text", {
   for (path in test_sheet(c("types.xls", "types.xlsx"))) {
-    df <- read_mixcel(path, sheet = "logical_coercion")
+    df <- read_values(path, sheet = "logical_coercion")
     x <- df$logical
     expect_identical(x[[1]], TRUE)
     expect_identical(x[[2]], FALSE)
@@ -84,22 +84,22 @@ test_that("booleans are logical, strings that look logical are text", {
 
 test_that("an all-blank column is logical NA", {
   for (path in test_sheet(c("types.xls", "types.xlsx"))) {
-    df <- read_mixcel(path, sheet = "guess_me")
+    df <- read_values(path, sheet = "guess_me")
     expect_identical(df$blank, rep(NA, 5))
   }
-  out <- read_mixcel(test_sheet("empty-sheets.xlsx"), "header_only")
+  out <- read_values(test_sheet("empty-sheets.xlsx"), "header_only")
   expect_identical(out, tibble::tibble(var1 = logical(), var2 = logical()))
 })
 
 test_that("errors become xl_error values [xls, xlsx]", {
   codes <- c("#N/A", "#N/A", "#NAME?", "#VALUE!", "#DIV/0!", "#REF!", "#NUM!", "#NULL!")
   for (path in test_sheet(c("types.xls", "types.xlsx"))) {
-    df <- read_mixcel(path, sheet = "smorgasbord")
+    df <- read_values(path, sheet = "smorgasbord")
     errs <- df[[2]][12:19]
     expect_identical(as.character(vecvec::unvecvec(errs)), codes)
     expect_true(is_xl_error(df[[2]][[12]]))
     # a column of only errors is a plain xl_error vector
-    only_errs <- read_mixcel(path, sheet = "smorgasbord", range = "B13:B20", col_names = FALSE)
+    only_errs <- read_values(path, sheet = "smorgasbord", range = "B13:B20", col_names = FALSE)
     expect_true(is_xl_error(only_errs[[1]]))
     expect_identical(format(only_errs[[1]]), codes)
   }
@@ -137,21 +137,21 @@ test_that("raw reader returns the documented structure", {
 
 test_that("styles and sharedStrings parts can be absent", {
   expect_no_error(
-    df <- read_mixcel_xlsx(test_sheet("no-styles-or-sharedStrings-parts.xlsx"))
+    df <- read_values_xlsx(test_sheet("no-styles-or-sharedStrings-parts.xlsx"))
   )
   expect_identical(df$Language[1], "german")
   expect_true(all(df$Age > 0))
 })
 
 test_that("can read sheets with inlineStr", {
-  x <- read_mixcel(test_sheet("inlineStr.xlsx"))
+  x <- read_values(test_sheet("inlineStr.xlsx"))
   expect_equal(x$ID, "RQ11610")
 })
 
 test_that("colours and currencies in number formats aren't dates", {
-  expect_true(is.numeric(read_mixcel(test_sheet("color-date-xlsx.xlsx"), col_names = FALSE)[[1]]))
-  expect_true(is.numeric(read_mixcel(test_sheet("color-date-xls.xls"), col_names = FALSE)[[1]]))
-  dat <- read_mixcel(test_sheet("currency-formats-xlsx.xlsx"))
+  expect_true(is.numeric(read_values(test_sheet("color-date-xlsx.xlsx"), col_names = FALSE)[[1]]))
+  expect_true(is.numeric(read_values(test_sheet("color-date-xls.xls"), col_names = FALSE)[[1]]))
+  dat <- read_values(test_sheet("currency-formats-xlsx.xlsx"))
   expect_true(is.numeric(dat$cost_EUR))
   expect_true(is.numeric(dat$cost_CHF))
 })
@@ -167,6 +167,6 @@ test_that("xls formula results that look like markers stay text", {
   expect_identical(res$slots$lgl, TRUE)
   expect_identical(res$slots$num, 2)
   expect_true(all(res$is_formula))
-  df <- read_mixcel(test_sheet("formula-results.xls"))
+  df <- read_values(test_sheet("formula-results.xls"))
   expect_identical(format(df$result[5:7]), c("#DIV/0!", "#NULL!", "#N/A"))
 })

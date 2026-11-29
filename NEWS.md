@@ -14,3 +14,15 @@
 * The internal raw reader now returns cell comments: xlsx legacy and
   threaded comments, and xls (BIFF8) comments, read by a patch to the
   embedded libxls.
+* `read_mixcel()` now keeps every cell's formatting: each column is a
+  `mixcel` vector, a vecvec of cells that each keep their own value, type
+  and style (blank cells keep their style too). Column types show the type
+  of the values and whether they are styled, e.g. `<chr(sty)>` or
+  `<mix(sty)>`. `cell_value()` gives the values as before (plain vectors for
+  single-type columns, vecvecs for mixed ones) and `cell_style()` the styles.
+* New `stylish` vectors of cell styles (font, number format, fill, borders,
+  alignment, protection), with `style_table()` and accessors such as
+  `font_bold()`, `font_color()`, `fill_fg_color()` and `num_format()`.
+  Styles from different workbooks combine, and compare equal when their
+  properties are.
+* New `mixcel()` creates cells from values, with or without styles.

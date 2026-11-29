@@ -226,11 +226,20 @@ test_that("blanks inside a `range` take cell, row and column styles [xls, xlsx]"
   }
 })
 
-test_that("read_mixcel() output carries no style metadata", {
+test_that("read_mixcel() attaches each cell's style to its value", {
   df <- read_mixcel(test_sheet("styles.xlsx"))
   expect_setequal(names(attributes(df)), c("class", "row.names", "names"))
-  expect_identical(df$name, c("a", "b", "c", "d"))
-  expect_identical(df$value, c(0.5, NA, NA, NA))
+  expect_true(all(vapply(df, is_mixcel, logical(1))))
+  expect_identical(cell_value(df$name), c("a", "b", "c", "d"))
+  expect_identical(cell_value(df$value), c(0.5, NA, NA, NA))
+  # every cell's style row is the one its style id points to
+  raw <- read_styles()
+  for (j in seq_along(df)) {
+    expect_identical(
+      style_table(df[[j]]),
+      vctrs::vec_slice(raw$styles, raw$columns[[j]]$style)
+    )
+  }
 })
 
 test_that("files without a styles part give an empty style table", {

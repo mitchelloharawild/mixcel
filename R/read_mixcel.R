@@ -9,17 +9,23 @@
 #' want to prevent such guessing.
 #'
 #' Unlike [readxl::read_excel()], mixcel never guesses or coerces column
-#' types. Each cell keeps the type it has in the spreadsheet:
+#' types, and keeps each cell's formatting. Every column is a [mixcel]
+#' vector, in which each cell keeps its own value, type and style:
 #'
-#' * A column whose non-blank cells all have one type is returned as a plain
-#'   vector of that type: double (numbers), [POSIXct][base::POSIXct] in UTC
+#' * Values are double (numbers), [POSIXct][base::POSIXct] in UTC
 #'   (date-formatted numbers), logical, character (text, kept exactly as
 #'   stored, so numbers stored as text stay text) or [xl_error] (errors such
-#'   as `#N/A`). Blank cells are `NA`.
-#' * A column with no values at all is a logical vector of `NA`.
-#' * A column with more than one type is a mixed-type
-#'   [vecvec][vecvec::vecvec], in which every cell keeps its own type and
-#'   blank cells are `NA`.
+#'   as `#N/A`). Blank cells have no value but keep their style.
+#' * Styles are [stylish] vectors: the font, number format, fill, borders,
+#'   alignment and protection of each cell. Get them with [cell_style()],
+#'   [style_table()] or accessors such as [font_bold()].
+#' * The column type shows the type of the values and whether they are
+#'   styled, e.g. `<chr(sty)>`, or `<mix(sty)>` for a column of mixed types.
+#'
+#' [cell_value()] drops the styles: a column whose non-blank cells all have
+#' one type becomes a plain vector of that type (blank cells are `NA`), a
+#' column with no values a logical vector of `NA`, and a column with more than
+#' one type a mixed-type [vecvec][vecvec::vecvec].
 #'
 #' @param path Path to the xls/xlsx file.
 #' @param sheet Sheet to read. Either a string (the name of a sheet), or an
@@ -68,10 +74,12 @@
 #' # Skip rows and use default column names
 #' read_mixcel(datasets, skip = 10, col_names = FALSE)
 #'
-#' # A column with disparate types is a mixed-type vecvec
+#' # Every cell keeps its own type and style
 #' df <- read_mixcel(mixcel_example("clippy.xlsx"))
 #' df
-#' df$value
+#' cell_value(df$value)
+#' cell_style(df$value)
+#' style_table(df$value)
 #'
 #' # Numbers stored as text, errors and dates keep their own types
 #' read_mixcel(mixcel_example("type-me.xlsx"), sheet = "numeric_coercion")
@@ -320,7 +328,8 @@ finalise_metadata <- function(raw) {
 # Building the tibble ----------------------------------------------------------
 
 mixcel_tibble <- function(raw, col_names = TRUE, .name_repair = "unique") {
-  cols <- lapply(raw$columns, build_values)
+  styles <- if (is.null(raw$styles)) empty_style_table() else raw$styles
+  cols <- lapply(raw$columns, build_values, styles = styles)
   p <- length(cols)
   if (p == 0L) {
     return(tibble::tibble())
@@ -342,26 +351,38 @@ mixcel_tibble <- function(raw, col_names = TRUE, .name_repair = "unique") {
   set_mixcel_names(cols, .name_repair = .name_repair)
 }
 
-# Turn one raw column into a vector: a plain vector if all non-blank cells
-# share one type, logical NA if there are none, a vecvec otherwise.
-build_values <- function(col) {
+# Turn one raw column into a mixcel vector (R/cell.R): one part per value
+# slot that has values, plus one for the blank cells (logical NA values), each
+# holding its cells' styles. `styles` is the style table the column's style
+# ids point into.
+build_values <- function(col, styles = empty_style_table()) {
   slots <- col$slots
   slots$err <- new_xl_error(slots$err)
-  keep <- lengths(slots) > 0L
   type <- col$type
-  type[type == 0L] <- NA_integer_
-  if (!any(keep)) {
-    return(rep(NA, length(type)))
+  n <- length(type)
+  blank <- type == 0L
+  # blank cells are slot 6, in row order
+  slots$blank <- rep(NA, sum(blank))
+  type[blank] <- length(slots)
+  pos <- col$pos
+  pos[blank] <- seq_len(sum(blank))
+
+  ids <- col$style
+  if (is.null(ids) || nrow(styles) == 0L) {
+    ids <- rep(NA_integer_, n)
   }
-  if (sum(keep) == 1L) {
-    return(vctrs::vec_slice(slots[[which(keep)]], col$pos))
-  }
-  slots <- unname(slots[keep])
-  offs <- c(0L, cumsum(lengths(slots)))[seq_along(slots)]
-  remap <- rep(NA_integer_, length(keep))
-  remap[keep] <- seq_along(slots)
-  i <- offs[remap[type]] + col$pos
-  vecvec::class_vecvec(x = slots, i = i)
+  style <- new_stylish(ids, styles)
+
+  keep <- which(lengths(slots) > 0L)
+  parts <- lapply(keep, function(k) {
+    rows <- which(type == k)
+    rows <- rows[order(pos[rows])]
+    new_mixcel_cell(slots[[k]], vctrs::vec_slice(style, rows))
+  })
+  starts <- c(0L, cumsum(lengths(slots[keep])))[seq_along(keep)]
+  remap <- rep(NA_integer_, length(slots))
+  remap[keep] <- seq_along(keep)
+  class_mixcel(x = unname(parts), i = starts[remap[type]] + pos)
 }
 
 set_mixcel_names <- function(l, .name_repair = "unique") {
