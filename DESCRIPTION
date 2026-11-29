@@ -1,19 +1,56 @@
 Package: mixcel
 Title: Read Excel Cells with Their Types, Formatting and Metadata
 Version: 0.0.0.9000
-Authors@R: 
+Authors@R: c(
     person("Mitchell", "O'Hara-Wild", , "mail@mitchelloharawild.com", role = c("aut", "cre"),
-           comment = c(ORCID = "0000-0001-6729-7695"))
+           comment = c(ORCID = "0000-0001-6729-7695")),
+    person("Posit, PBC", role = "cph",
+           comment = "Copyright holder of R and C++ code adapted from the readxl package"),
+    person("Hadley", "Wickham", role = "ctb",
+           comment = "Author of readxl code adapted in mixcel"),
+    person("Jennifer", "Bryan", role = "ctb",
+           comment = "Author of readxl code adapted in mixcel"),
+    person("Marcin", "Kalicinski", role = c("ctb", "cph"),
+           comment = "Author of included RapidXML code"),
+    person("Komarov", "Valery", role = c("ctb", "cph"),
+           comment = "Author of included libxls code"),
+    person("Christophe", "Leitienne", role = c("ctb", "cph"),
+           comment = "Author of included libxls code"),
+    person("Bob", "Colbert", role = c("ctb", "cph"),
+           comment = "Author of included libxls code"),
+    person("David", "Hoerl", role = c("ctb", "cph"),
+           comment = "Author of included libxls code"),
+    person("Evan", "Miller", role = c("ctb", "cph"),
+           comment = "Author of included libxls code")
+  )
 Description: Read spreadsheets into R without losing information. Each
     cell keeps its original value, type (number, text, date, error, blank)
     and formatting (fills, fonts, comments) in mixed-type vectors, so
     messy spreadsheets can be inspected and cleaned reproducibly in R.
+    Supports '.xls' via the embedded 'libxls' C library
+    <https://github.com/libxls/libxls> and '.xlsx' via the embedded
+    'RapidXML' C++ library <https://rapidxml.sourceforge.net/>. The reader
+    is adapted from the 'readxl' package.
 License: MIT + file LICENSE
 URL: https://github.com/mitchelloharawild/mixcel
 BugReports: https://github.com/mitchelloharawild/mixcel/issues
+Imports:
+    cellranger,
+    cli,
+    rlang,
+    tibble,
+    utils,
+    vctrs,
+    vecvec (>= 2.0.0)
 Suggests: 
     testthat (>= 3.0.0)
+LinkingTo:
+    cpp11,
+    progress
+Remotes:
+    mitchelloharawild/vecvec
 Config/roxygen2/version: 8.1.1
 Config/testthat/edition: 3
 Encoding: UTF-8
+Note: libxls v1.6.4 34c7cc6 (as embedded in readxl 1.6.0.9000)
 Roxygen: list(markdown = TRUE)

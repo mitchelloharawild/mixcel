@@ -5,3 +5,7 @@
 .DS_Store
 docs
 /_dev/
+src/*.o
+src/*.so
+src/*.dll
+src/libxls/*.o

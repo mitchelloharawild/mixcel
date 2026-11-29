@@ -2,6 +2,7 @@
 "_PACKAGE"
 
 ## usethis namespace: start
+#' @useDynLib mixcel, .registration = TRUE
 ## usethis namespace: end
 
 ## mockable bindings: start

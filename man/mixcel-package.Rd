@@ -6,7 +6,7 @@
 \alias{mixcel-package}
 \title{mixcel: Read Excel Cells with Their Types, Formatting and Metadata}
 \description{
-Read spreadsheets into R without losing information. Each cell keeps its original value, type (number, text, date, error, blank) and formatting (fills, fonts, comments) in mixed-type vectors, so messy spreadsheets can be inspected and cleaned reproducibly in R.
+Read spreadsheets into R without losing information. Each cell keeps its original value, type (number, text, date, error, blank) and formatting (fills, fonts, comments) in mixed-type vectors, so messy spreadsheets can be inspected and cleaned reproducibly in R. Supports '.xls' via the embedded 'libxls' C library \url{https://github.com/libxls/libxls} and '.xlsx' via the embedded 'RapidXML' C++ library \url{https://rapidxml.sourceforge.net/}. The reader is adapted from the 'readxl' package.
 }
 \seealso{
 Useful links:
@@ -22,6 +22,19 @@ Useful links:
 Authors:
 \itemize{
   \item Mitchell O'Hara-Wild \email{mail@mitchelloharawild.com} (\href{https://orcid.org/0000-0001-6729-7695}{ORCID})
+}
+
+Other contributors:
+\itemize{
+  \item Posit, PBC (Copyright holder of R and C++ code adapted from the readxl package) [copyright holder]
+  \item Hadley Wickham (Author of readxl code adapted in mixcel) [contributor]
+  \item Jennifer Bryan (Author of readxl code adapted in mixcel) [contributor]
+  \item Marcin Kalicinski (Author of included RapidXML code) [contributor, copyright holder]
+  \item Komarov Valery (Author of included libxls code) [contributor, copyright holder]
+  \item Christophe Leitienne (Author of included libxls code) [contributor, copyright holder]
+  \item Bob Colbert (Author of included libxls code) [contributor, copyright holder]
+  \item David Hoerl (Author of included libxls code) [contributor, copyright holder]
+  \item Evan Miller (Author of included libxls code) [contributor, copyright holder]
 }
 
 }
