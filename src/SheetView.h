@@ -64,8 +64,9 @@ public:
   std::string sheetName() const { return cs_.sheetName(); }
   const typename T::Book& workbook() const { return wb_; }
 
-  // Header row: names (as text, NA if blank) and style ids (xf + 1, NA if the
-  // header cell has no record).
+  // Header row: names (as text, NA if blank) and style ids (xf + 1). A header
+  // cell with no value takes its blank-cell style (CellSet::blankStyle()),
+  // else NA.
   cpp11::list colNames(const StringSet &na, const bool trimWs) {
     cpp11::writable::strings out(cs_.ncol());
     cpp11::writable::integers style(cs_.ncol());
@@ -84,6 +85,12 @@ public:
       style[position] = s < 0 ? NA_INTEGER : s + 1;
       xcell++;
     }
+    for (int j = 0; j < cs_.ncol(); ++j) {
+      if (style[j] == NA_INTEGER) {
+        int s = cs_.blankStyle(base, cs_.startCol() + j);
+        style[j] = s < 0 ? NA_INTEGER : s + 1;
+      }
+    }
     using namespace cpp11::literals;
     return cpp11::writable::list({"names"_nm = out, "style"_nm = style});
   }
@@ -93,7 +100,9 @@ public:
   // type codes (0 = blank, otherwise the position of the slot):
   //   0 blank, 1 num, 2 dttm, 3 lgl, 4 chr, 5 err
   // pos is the 1-based position within that slot (NA for blanks).
-  // style is the cell's xf/cellXfs index + 1 (NA if the cell has no record).
+  // style is the cell's xf/cellXfs index + 1. A cell with no value and no
+  // record of its own takes its blank-cell style (CellSet::blankStyle():
+  // row/column defaults), else NA.
   cpp11::list readRaw(const StringSet &na, const bool trimWs,
                       bool has_col_names = false) {
 
@@ -179,6 +188,17 @@ public:
         break;
       }
       xcell++;
+    }
+
+    // blank cells inside the area
+    for (int j = 0; j < p; ++j) {
+      std::vector<int>& style = cols[j].style;
+      for (int r = 0; r < n; ++r) {
+        if (style[r] == NA_INTEGER) {
+          int s = cs_.blankStyle(base + r, cs_.startCol() + j);
+          style[r] = s < 0 ? NA_INTEGER : s + 1;
+        }
+      }
     }
 
     using namespace cpp11::literals;

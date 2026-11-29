@@ -9,6 +9,9 @@
 #include "cpp11/sexp.hpp"
 #include "cpp11/strings.hpp"
 
+#include <map>
+#include <vector>
+
 #include "rapidxml/rapidxml.h"
 
 #include "CellLimits.h"
@@ -44,11 +47,18 @@ class XlsxCellSet {
   CellLimits nominal_, actual_;
   int ncol_, nrow_;
 
+  // mixcel: style indices of blank cells inside actual_ (see blankStyle())
+  struct ColStyle { int min, max, style; };   // 0-based, inclusive
+  std::map<std::pair<int, int>, int> blankCellStyles_;
+  std::map<int, int> rowStyles_;
+  std::vector<ColStyle> colStyles_;
+
 public:
 
   std::vector<XlsxCell> cells_;
 
-  XlsxCellSet(const XlsxWorkBook wb, int sheet_i,
+  // mixcel: wb by reference (readxl copies it), as it now holds the style table
+  XlsxCellSet(const XlsxWorkBook& wb, int sheet_i,
                 cpp11::integers limits, bool shim, Spinner spinner_)
     :  nominal_(limits)
   {
@@ -92,6 +102,9 @@ public:
     // actual_ is updated to reflect the insertions.
     if (shim) insertShims(cells_, nominal_, actual_);
 
+    // mixcel: styles of blank cells inside the (now final) area
+    loadBlankStyles(rootNode);
+
     nrow_ = (actual_.minRow() < 0) ? 0 : actual_.maxRow() - actual_.minRow() + 1;
     ncol_ = (actual_.minCol() < 0) ? 0 : actual_.maxCol() - actual_.minCol() + 1;
   }
@@ -101,6 +114,24 @@ public:
   std::string sheetName() const { return sheetName_; }
   int startCol() const { return actual_.minCol(); }
   int lastRow() const { return actual_.maxRow(); }
+
+  // mixcel: 0-based style (cellXfs) index of a cell with no value at (i, j),
+  // 0-based and inside the area read, or -1 if it has none. In order: a
+  // style-only <c> node, the row's style (<row s customFormat="1">), the
+  // column's style (<col style>). See _dev/readxl.md section 2.1.
+  int blankStyle(int i, int j) const {
+    std::map<std::pair<int, int>, int>::const_iterator c =
+      blankCellStyles_.find(std::make_pair(i, j));
+    if (c != blankCellStyles_.end()) return c->second;
+    std::map<int, int>::const_iterator r = rowStyles_.find(i);
+    if (r != rowStyles_.end()) return r->second;
+    for (size_t k = 0; k < colStyles_.size(); ++k) {
+      if (j >= colStyles_[k].min && j <= colStyles_[k].max) {
+        return colStyles_[k].style;
+      }
+    }
+    return -1;
+  }
 
 private:
 
@@ -170,6 +201,70 @@ private:
             actual_.update(i, j);
           }
 
+        }
+        j++;
+      }
+      i++;
+    }
+  }
+
+  // mixcel: a second pass over <sheetData>, once the extent is known, so
+  // that formatted blanks never change it (and only those inside it are
+  // kept). Row/column bookkeeping mirrors loadCells().
+  void loadBlankStyles(rapidxml::xml_node<>* rootNode) {
+    if (actual_.minRow() < 0 || actual_.minCol() < 0) {
+      return;
+    }
+    int minRow = actual_.minRow(), maxRow = actual_.maxRow();
+    int minCol = actual_.minCol(), maxCol = actual_.maxCol();
+
+    // 18.3.1.13 col (Column Width & Formatting): 1-based min/max
+    rapidxml::xml_node<>* cols = rootNode->first_node("cols");
+    for (; cols; cols = cols->next_sibling("cols")) {
+      for (rapidxml::xml_node<>* col = cols->first_node("col"); col;
+           col = col->next_sibling("col")) {
+        rapidxml::xml_attribute<>* style = col->first_attribute("style");
+        rapidxml::xml_attribute<>* min = col->first_attribute("min");
+        rapidxml::xml_attribute<>* max = col->first_attribute("max");
+        if (style == NULL || min == NULL || max == NULL) continue;
+        ColStyle cs = {atoi(min->value()) - 1, atoi(max->value()) - 1,
+                       atoi(style->value())};
+        if (cs.max < minCol || cs.min > maxCol) continue;
+        colStyles_.push_back(cs);
+      }
+    }
+
+    int i = 0;
+    for (rapidxml::xml_node<>* row = sheetData_->first_node("row");
+         row; row = row->next_sibling("row")) {
+      rapidxml::xml_attribute<>* ref = row->first_attribute("r");
+      if (ref) {
+        i = std::atoi(ref->value()) - 1;
+      }
+      if (i > maxRow) break;
+      bool inRows = i >= minRow;
+
+      if (inRows) {
+        rapidxml::xml_attribute<>* s = row->first_attribute("s");
+        rapidxml::xml_attribute<>* custom = row->first_attribute("customFormat");
+        if (s != NULL && custom != NULL && atoi(custom->value()) != 0) {
+          rowStyles_[i] = atoi(s->value());
+        }
+      }
+
+      int j = 0;
+      for (rapidxml::xml_node<>* cell = row->first_node("c");
+           cell; cell = cell->next_sibling("c")) {
+        ref = cell->first_attribute("r");
+        if (ref) {
+          std::pair<int, int> location = parseRef(ref->value());
+          i = location.first;
+          j = location.second;
+        }
+        if (inRows && cell->first_node(0) == NULL &&
+            j >= minCol && j <= maxCol && i >= minRow && i <= maxRow) {
+          rapidxml::xml_attribute<>* s = cell->first_attribute("s");
+          blankCellStyles_[std::make_pair(i, j)] = (s == NULL) ? 0 : atoi(s->value());
         }
         j++;
       }

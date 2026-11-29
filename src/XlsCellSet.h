@@ -103,6 +103,13 @@ public:
   int startCol() const { return actual_.minCol(); }
   int lastRow() const { return actual_.maxRow(); }
 
+  // mixcel: style of a blank cell at (i, j) inside the area read. Not yet
+  // implemented for xls (holes give NA; see _dev/readxl.md section 2.1 for
+  // the plan: the cell's xf, then the row's default XF, then colinfo.xf).
+  int blankStyle(int /* i */, int /* j */) const {
+    return -1;
+  }
+
 private:
 
   void loadCells(const bool shim, Spinner spinner_) {
