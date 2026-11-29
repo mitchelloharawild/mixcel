@@ -17,7 +17,14 @@ test_that("column types are the value type, marked ~ if styled", {
     vapply(df, vctrs::vec_ptype_abbr, character(1), USE.NAMES = FALSE),
     c("chr~", "dbl~", "vecvec~")
   )
-  expect_identical(vctrs::vec_ptype_full(df$name), "mixcel<chr~>")
+  # the printed header: the full type, prefixed with "stylish" if styled
+  expect_identical(
+    vapply(df, vctrs::vec_ptype_full, character(1), USE.NAMES = FALSE),
+    c("stylish character", "stylish double", "stylish vecvec")
+  )
+  expect_identical(utils::capture.output(print(df$name))[[1]], "<stylish character[4]>")
+  expect_identical(vctrs::vec_ptype_full(mixcel(42)), "double")
+  expect_identical(vctrs::vec_ptype_full(mixcel(xl_error("#N/A"))), "xl_error")
   expect_identical(pillar::type_sum(mixcel(42)), "dbl")
   expect_identical(pillar::type_sum(mixcel(NA)), "lgl")
   expect_identical(pillar::type_sum(mixcel(xl_error("#N/A"))), "xl_err")

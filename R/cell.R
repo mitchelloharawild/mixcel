@@ -297,9 +297,11 @@ mixcel_is_styled <- function(x) {
   paste0(vctrs::vec_ptype_abbr(cell_value(x)), if (mixcel_is_styled(x)) "~")
 }
 
+# The printed header: the full type of the values, prefixed with "stylish"
+# if any cell is styled: `<stylish character[4]>`, `<double[1]>`.
 #' @exportS3Method vctrs::vec_ptype_full "mixcel::mixcel"
 `vec_ptype_full.mixcel::mixcel` <- function(x, ...) {
-  paste0("mixcel<", vctrs::vec_ptype_abbr(cell_value(x)), if (mixcel_is_styled(x)) "~", ">")
+  paste0(if (mixcel_is_styled(x)) "stylish ", vctrs::vec_ptype_full(cell_value(x)))
 }
 
 # vctrs ------------------------------------------------------------------------
