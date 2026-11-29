@@ -193,6 +193,11 @@ public:
     return out;
   }
 
+  // mixcel: comments on cells inside the area (none yet)
+  SheetComments comments(const SheetArea& area, const XlsWorkBook& wb) const {
+    return SheetComments();
+  }
+
 private:
 
   void loadCells(const bool shim, Spinner spinner_) {

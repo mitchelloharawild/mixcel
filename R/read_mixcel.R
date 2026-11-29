@@ -215,7 +215,13 @@ read_mixcel_ <- function(
 #'   `TRUE`), and `header_style`: the header cells' style ids (as `style`).
 #' * `styles`: the style table (see `style_table_schema()` in R/styles.R),
 #'   only the rows used by the cells read, in order of their original index.
-#' * `comments`: `NULL` for now.
+#' * `comments`: tibble `row, col, author, text, threaded`, one row per
+#'   comment on a cell of the area (sheet-absolute, 1-based), ordered by
+#'   cell. Zero rows (same columns) if there are none. `author` is `NA` if
+#'   unknown. xlsx: legacy comments (`xl/commentsN.xml`, rich-text runs
+#'   concatenated) and threaded comments (`threaded = TRUE`, one row per
+#'   comment and reply, root first, authors from the persons part). A cell
+#'   with a threaded comment drops its legacy placeholder comment.
 #' * `sheet`: a list describing the sheet and the area read. All row and
 #'   column numbers are sheet-absolute and 1-based. "The area" is
 #'   `header_row` (if any) plus `rows`, by `cols`; metadata is returned only
@@ -302,6 +308,9 @@ finalise_metadata <- function(raw) {
     sheet[[nm]] <- as_tbl(sheet[[nm]])
   }
   raw$sheet <- sheet
+  comments <- as_tbl(raw$comments)
+  # by cell; a thread keeps its order (root comment first)
+  raw$comments <- vctrs::vec_slice(comments, order(comments$row, comments$col, method = "radix"))
   raw
 }
 

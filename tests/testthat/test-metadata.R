@@ -107,3 +107,49 @@ test_that("read_mixcel() output is unaffected by the metadata", {
   expect_null(attributes(df)$sheet)
   expect_identical(df, read_mixcel(test_sheet("metadata.xls")))
 })
+
+comments_df <- function(row, col, author, text, threaded) {
+  tibble::tibble(
+    row = as.integer(row), col = as.integer(col), author = author,
+    text = text, threaded = threaded
+  )
+}
+
+test_that("comments are a zero-row data frame when there are none", {
+  for (ext in c("xlsx", "xls")) {
+    empty <- comments_df(integer(), integer(), character(), character(), logical())
+    expect_identical(read_meta(sheet = 2, ext = ext)$comments, empty)
+    expect_identical(read_meta(range = "D6:E8", ext = ext)$comments, empty)
+    expect_identical(
+      read_mixcel_raw_(test_sheet(paste0("empty-sheets.", ext)))$comments,
+      empty
+    )
+  }
+  expect_identical(
+    read_mixcel_raw_(test_sheet("no-styles-or-sharedStrings-parts.xlsx"))$comments,
+    comments_df(integer(), integer(), character(), character(), logical())
+  )
+})
+
+test_that("xlsx legacy and threaded comments are read for the area", {
+  # E11 is outside the area; B5's legacy placeholder gives way to its thread
+  expect_identical(
+    read_meta()$comments,
+    comments_df(
+      c(2, 4, 5, 5), c(1, 3, 2, 2),
+      c("Alice", "Bob", "Carol", "Dave"),
+      c("Plain note", "Bob:\nrich & text", "Is this right?", "Yes"),
+      c(FALSE, FALSE, TRUE, TRUE)
+    )
+  )
+  expect_identical(
+    read_meta(range = "A4:E11")$comments,
+    comments_df(
+      c(4, 5, 5, 11), c(3, 2, 2, 5),
+      c("Bob", "Carol", "Dave", "Alice"),
+      c("Bob:\nrich & text", "Is this right?", "Yes", "Outside"),
+      c(FALSE, TRUE, TRUE, FALSE)
+    )
+  )
+  expect_identical(read_meta(range = "C2:C4")$comments$row, 4L)
+})

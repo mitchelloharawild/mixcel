@@ -3,8 +3,7 @@
 //
 // mixcel: no column types or guessing. The reader returns, per column, one
 // vector per cell type plus an index (see SheetView::readRaw()), alongside
-// header and sheet metadata, and the style table.
-// Comments are filled in later.
+// header, comments and sheet metadata, and the style table.
 
 #include <string>
 
@@ -66,7 +65,7 @@ cpp11::list read_raw_(
     "col_names"_nm = col_names,
     "header_style"_nm = header_style,
     "styles"_nm = styleList(ws.workbook()),
-    "comments"_nm = R_NilValue, // comments: later
+    "comments"_nm = ws.comments(),
     "sheet"_nm = ws.area(has_col_names && ws.ncol() > 0)
   });
 }

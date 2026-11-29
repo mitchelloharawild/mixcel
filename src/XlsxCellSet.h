@@ -10,6 +10,8 @@
 #include "cpp11/strings.hpp"
 
 #include <map>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "rapidxml/rapidxml.h"
@@ -19,6 +21,7 @@
 #include "SheetMeta.h"
 #include "Spinner.h"
 #include "XlsxCell.h"
+#include "XlsxString.h"
 #include "XlsxWorkBook.h"
 
 // Page and section numbers below refer to
@@ -42,8 +45,10 @@ class XlsxCellSet {
   rapidxml::xml_document<> sheetXml_;
   std::string preciousXmlSourceText_;
   rapidxml::xml_node<>* sheetData_;
-  // mixcel: the <worksheet> node, for metadata outside <sheetData>
+  // mixcel: the <worksheet> node, for metadata outside <sheetData>, and the
+  // sheet's part name (for its relationships, e.g. comments)
   rapidxml::xml_node<>* rootNode_;
+  std::string sheetPath_;
 
   // common to xls[x]
   std::string sheetName_;
@@ -71,6 +76,7 @@ public:
     }
     sheetName_ = wb.sheets()[sheet_i];
     std::string sheetPath = wb.sheetPath(sheet_i);
+    sheetPath_ = sheetPath;
     spinner_.spin();
     preciousXmlSourceText_ = zip_buffer(wb.path(), sheetPath);
     spinner_.spin();
@@ -235,7 +241,128 @@ public:
     return out;
   }
 
+  // mixcel: comments on cells inside the area, from the parts the sheet's
+  // relationships point to:
+  // * legacy comments (`comments`, 18.7.3): <comment ref authorId><text>,
+  //   whose text is a CT_Rst (a <t>, or rich-text <r><t> runs, which are
+  //   concatenated without their formatting);
+  // * threaded comments (`threadedComment`, MS-XLSX 2.3.38), with author
+  //   names from the workbook's persons part. Each comment and reply is its
+  //   own entry, in file order (a thread's root comes first). Excel also
+  //   writes a legacy placeholder ("[Threaded comment] ...", author
+  //   "tc={id}") for each thread, which is dropped for cells that have a
+  //   threaded comment.
+  SheetComments comments(const SheetArea& area, const XlsxWorkBook& wb) const {
+    SheetComments out;
+    if (area.empty()) return out;
+
+    std::string dir = dirName(sheetPath_);
+    std::string relsPath = removeLeadingSlashes(
+      dir + "/_rels/" + baseName(sheetPath_) + ".rels");
+    if (!zip_has_file(wb.path(), relsPath)) return out;
+
+    std::string legacyPath, threadedPath;
+    std::string relsXml = zip_buffer(wb.path(), relsPath);
+    rapidxml::xml_document<> rels;
+    rels.parse<rapidxml::parse_strip_xml_namespaces>(&relsXml[0]);
+    rapidxml::xml_node<>* relationships = rels.first_node("Relationships");
+    if (relationships == NULL) return out;
+    for (rapidxml::xml_node<>* r = relationships->first_node("Relationship");
+         r; r = r->next_sibling("Relationship")) {
+      rapidxml::xml_attribute<>* type = r->first_attribute("Type");
+      rapidxml::xml_attribute<>* target = r->first_attribute("Target");
+      rapidxml::xml_attribute<>* mode = r->first_attribute("TargetMode");
+      if (type == NULL || target == NULL) continue;
+      if (mode != NULL && strcmp(mode->value(), "External") == 0) continue;
+      std::string t = baseName(type->value());
+      std::string p = resolvePartPath(dir, target->value());
+      if (t == "comments" && legacyPath.empty()) legacyPath = p;
+      if (t == "threadedComment" && threadedPath.empty()) threadedPath = p;
+    }
+
+    // threaded comments first, to know which cells have them
+    std::set<std::pair<int, int> > threadedCells;
+    SheetComments threaded;
+    if (!threadedPath.empty() && zip_has_file(wb.path(), threadedPath)) {
+      std::map<std::string, std::string> persons = readPersons(wb);
+      std::string xml = zip_buffer(wb.path(), threadedPath);
+      rapidxml::xml_document<> doc;
+      doc.parse<rapidxml::parse_strip_xml_namespaces>(&xml[0]);
+      rapidxml::xml_node<>* root = doc.first_node("ThreadedComments");
+      for (rapidxml::xml_node<>* c = root ? root->first_node("threadedComment") : NULL;
+           c; c = c->next_sibling("threadedComment")) {
+        rapidxml::xml_attribute<>* ref = c->first_attribute("ref");
+        if (ref == NULL) continue;
+        std::pair<int, int> loc = parseRef(ref->value());
+        if (!area.contains(loc.first, loc.second)) continue;
+        threadedCells.insert(loc);
+        rapidxml::xml_attribute<>* pid = c->first_attribute("personId");
+        std::map<std::string, std::string>::const_iterator who =
+          pid ? persons.find(pid->value()) : persons.end();
+        rapidxml::xml_node<>* text = c->first_node("text");
+        threaded.add(loc.first, loc.second,
+                     who != persons.end() ? who->second : "",
+                     who != persons.end(),
+                     text ? text->value() : "", true);
+      }
+    }
+
+    if (!legacyPath.empty() && zip_has_file(wb.path(), legacyPath)) {
+      std::string xml = zip_buffer(wb.path(), legacyPath);
+      rapidxml::xml_document<> doc;
+      doc.parse<rapidxml::parse_strip_xml_namespaces>(&xml[0]);
+      rapidxml::xml_node<>* root = doc.first_node("comments");
+      std::vector<std::string> authors;
+      rapidxml::xml_node<>* as = root ? root->first_node("authors") : NULL;
+      for (rapidxml::xml_node<>* a = as ? as->first_node("author") : NULL;
+           a; a = a->next_sibling("author")) {
+        authors.push_back(a->value());
+      }
+      rapidxml::xml_node<>* list = root ? root->first_node("commentList") : NULL;
+      for (rapidxml::xml_node<>* c = list ? list->first_node("comment") : NULL;
+           c; c = c->next_sibling("comment")) {
+        rapidxml::xml_attribute<>* ref = c->first_attribute("ref");
+        if (ref == NULL) continue;
+        std::pair<int, int> loc = parseRef(ref->value());
+        if (!area.contains(loc.first, loc.second)) continue;
+        if (threadedCells.count(loc)) continue;
+        rapidxml::xml_attribute<>* aid = c->first_attribute("authorId");
+        int k = aid ? atoi(aid->value()) : -1;
+        bool hasAuthor = k >= 0 && k < (int) authors.size();
+        std::string text;
+        rapidxml::xml_node<>* t = c->first_node("text");
+        if (t != NULL) parseString(t, &text);
+        out.add(loc.first, loc.second, hasAuthor ? authors[k] : "", hasAuthor,
+                text, false);
+      }
+    }
+
+    for (size_t k = 0; k < threaded.row.size(); ++k) {
+      out.add(threaded.row[k], threaded.col[k], threaded.author[k],
+              threaded.hasAuthor[k], threaded.text[k], true);
+    }
+    return out;
+  }
+
 private:
+
+  // mixcel: person id -> displayName, from the workbook's persons part
+  static std::map<std::string, std::string> readPersons(const XlsxWorkBook& wb) {
+    std::map<std::string, std::string> out;
+    std::string path = wb.part("person");
+    if (path.empty() || !zip_has_file(wb.path(), path)) return out;
+    std::string xml = zip_buffer(wb.path(), path);
+    rapidxml::xml_document<> doc;
+    doc.parse<rapidxml::parse_strip_xml_namespaces>(&xml[0]);
+    rapidxml::xml_node<>* root = doc.first_node("personList");
+    for (rapidxml::xml_node<>* p = root ? root->first_node("person") : NULL;
+         p; p = p->next_sibling("person")) {
+      rapidxml::xml_attribute<>* id = p->first_attribute("id");
+      rapidxml::xml_attribute<>* name = p->first_attribute("displayName");
+      if (id != NULL && name != NULL) out[id->value()] = name->value();
+    }
+    return out;
+  }
 
   void loadCells(const bool shim, Spinner spinner_) {
     // by convention, min_row = -2 means 'read no data'

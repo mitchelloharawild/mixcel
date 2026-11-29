@@ -242,6 +242,11 @@ public:
     return out;
   }
 
+  // mixcel: comments on cells of the area (see SheetComments)
+  cpp11::list comments() const {
+    return cs_.comments(metaArea(), wb_).toList();
+  }
+
   // mixcel: the area read, header row included (0-based, see SheetMeta.h)
   SheetArea metaArea() const {
     SheetArea a = {-1, -1, -1, -1};
