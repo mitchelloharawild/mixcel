@@ -1,114 +1,10 @@
-# Cell styles as a vecvec ------------------------------------------------------
+# Cell styles -------------------------------------------------------------------
 #
-# A cell's style is a row of the style table (R/styles.R): the reader gives
-# every cell a style id, a 1-based row of `raw$styles`.
-#
-# * `xl_style` is the inner type: a vctrs vector of style ids, carrying the
-#   style table they point into as the `styles` attribute (like the levels of
-#   a factor). All cells read from one sheet share one table.
-# * `stylish` is the vecvec container (S7 subclass of `vecvec::class_vecvec`).
-#   vecvec stores vectors of the same type together, and two `xl_style`s are
-#   the same type only when their tables are identical, so styles from
-#   different tables (e.g. different workbooks) sit side by side in one vector.
-#
-# Everything a user sees (printing, `==`, `unique()`, `style_table()` and the
-# accessors) works on the decoded style table, so it doesn't matter which
-# table a cell's style id points into.
-
-# Inner type -------------------------------------------------------------------
-
-new_xl_style <- function(x = integer(), styles = empty_style_table()) {
-  x <- vctrs::vec_cast(x, integer())
-  if (any(x < 1L | x > nrow(styles), na.rm = TRUE)) {
-    cli::cli_abort("Style ids must be rows of the style table.", call = NULL)
-  }
-  vctrs::new_vctr(x, styles = styles, class = "xl_style", inherit_base_type = FALSE)
-}
-
-xl_style_table <- function(x) attr(x, "styles", exact = TRUE)
-
-# One row of the style table per element (all `NA` for missing styles).
-xl_style_rows <- function(x) {
-  vctrs::vec_slice(xl_style_table(x), vctrs::vec_data(x))
-}
-
-#' @export
-format.xl_style <- function(x, ...) {
-  format_style_rows(xl_style_rows(x))
-}
-
-# "Calibri 11 b [#FFFF00]": font, size, b(old) i(talic) u(nderline)
-# s(trikethrough), and the fill colour of a solid fill.
-format_style_rows <- function(s) {
-  flags <- paste0(
-    ifelse(s$font_bold %in% TRUE, "b", ""),
-    ifelse(s$font_italic %in% TRUE, "i", ""),
-    ifelse(!is.na(s$font_underline) & s$font_underline != "none", "u", ""),
-    ifelse(s$font_strike %in% TRUE, "s", "")
-  )
-  out <- paste0(
-    ifelse(is.na(s$font_name), "", s$font_name),
-    ifelse(is.na(s$font_size), "", paste0(" ", format(s$font_size, trim = TRUE))),
-    ifelse(nzchar(flags), paste0(" ", flags), "")
-  )
-  fill <- s$fill_pattern %in% "solid" & !is.na(s$fill_fg_color)
-  out[fill] <- paste0(out[fill], " [", s$fill_fg_color[fill], "]")
-  out <- trimws(out)
-  out[!nzchar(out)] <- "<style>"
-  out[rowSums(!is.na(as.data.frame(s))) == 0L] <- NA_character_
-  out
-}
-
-#' @export
-vec_ptype_abbr.xl_style <- function(x, ...) "xl_style"
-
-# Styles of one table combine; styles of different tables don't (they are
-# kept apart by `stylish`).
-#' @export
-vec_ptype2.xl_style.xl_style <- function(x, y, ..., x_arg = "", y_arg = "") {
-  if (!identical(xl_style_table(x), xl_style_table(y))) {
-    vctrs::stop_incompatible_type(
-      x, y, x_arg = x_arg, y_arg = y_arg,
-      details = "Their style tables differ; combine them as `stylish` vectors."
-    )
-  }
-  new_xl_style(styles = xl_style_table(x))
-}
-
-#' @export
-vec_cast.xl_style.xl_style <- function(x, to, ..., x_arg = "", to_arg = "") {
-  if (!identical(xl_style_table(x), xl_style_table(to))) {
-    vctrs::stop_incompatible_cast(x, to, x_arg = x_arg, to_arg = to_arg)
-  }
-  x
-}
-
-# Styles only support (in)equality, compared on their decoded properties, so
-# equal formatting is equal whichever table it comes from. vecvec's Ops pairs
-# up the parts of two stylish vectors and calls this on each pair.
-#' @export
-Ops.xl_style <- function(e1, e2) {
-  if (!.Generic %in% c("==", "!=")) {
-    cli::cli_abort("{.code {(.Generic)}} is not supported for cell styles.", call = NULL)
-  }
-  eq <- vctrs::vec_equal(xl_style_rows(e1), xl_style_rows(e2), na_equal = TRUE)
-  eq[is.na(vctrs::vec_data(e1)) | is.na(vctrs::vec_data(e2))] <- NA
-  if (.Generic == "==") eq else !eq
-}
-
-# Styles aren't numbers: no maths, but is.nan()/is.finite()/is.infinite()
-# answer as for any non-numeric vector (waldo and testthat call is.nan()).
-#' @exportS3Method vctrs::vec_math
-vec_math.xl_style <- function(.fn, .x, ...) {
-  switch(.fn,
-    is.nan = ,
-    is.infinite = rep(FALSE, length(.x)),
-    is.finite = !is.na(vctrs::vec_data(.x)),
-    cli::cli_abort("{.fn {(.fn)}} is not supported for cell styles.", call = NULL)
-  )
-}
-
-# Container --------------------------------------------------------------------
+# A `stylish` vector is a vctrs record of the style table (R/styles.R): one
+# field per style property, one element per cell. The reader gives every cell
+# a style id, a row of `raw$styles`; build_values() decodes the ids into the
+# rows they point to, so styles from different sheets or workbooks combine
+# without any bookkeeping.
 
 #' Cell style vectors
 #'
@@ -118,45 +14,33 @@ vec_math.xl_style <- function(.fn, .x, ...) {
 #' Styles print as their font, size, flags (`b`old, `i`talic, `u`nderline,
 #' `s`trikethrough) and solid fill colour, e.g. `Calibri 11 b [#FFFF00]`.
 #'
-#' `class_stylish` is the S7 class, a subclass of [vecvec::class_vecvec].
+#' Styles compare equal when all of their properties are. Cells without
+#' formatting information have missing styles (every property `NA`).
 #'
+#' @param x An object.
 #' @seealso [style_table()] and its accessors to get style properties.
 #' @name stylish
-#' @usage NULL
-#' @export
-class_stylish <- S7::new_class("stylish", parent = vecvec::class_vecvec)
-
-# A stylish vector of style ids into `styles`.
-new_stylish <- function(x = integer(), styles = empty_style_table()) {
-  class_stylish(list(new_xl_style(x, styles)))
-}
-
-#' @rdname stylish
-#' @param x An object.
 #' @export
 is_stylish <- function(x) {
-  S7::S7_inherits(x, class_stylish)
+  inherits(x, "mixcel_stylish")
+}
+
+# A stylish vector of `rows`, a style table (one row per element).
+new_stylish <- function(rows = empty_style_table()) {
+  vctrs::new_rcrd(as.list(rows), class = "mixcel_stylish")
+}
+
+# The styles of style ids `ids`, rows of the style table `styles`.
+stylish_from_ids <- function(ids, styles = empty_style_table()) {
+  if (any(ids < 1L | ids > nrow(styles), na.rm = TRUE)) {
+    cli::cli_abort("Style ids must be rows of the style table.", call = NULL)
+  }
+  new_stylish(vctrs::vec_slice(styles, ids))
 }
 
 # Missing styles, for cells without formatting information.
 stylish_na <- function(n) {
-  new_stylish(rep(NA_integer_, n))
-}
-
-# The position of each element of a vecvec in `vctrs::vec_c(!!!x@x)` (`NA`
-# for elements without a value). vecvec applies `.f` to `x@x` in order.
-vecvec_positions <- function(x) {
-  if (length(x) == 0L) {
-    return(integer())
-  }
-  offset <- 0L
-  pos <- vecvec::vecvec_apply(x, function(part) {
-    n <- vctrs::vec_size(part)
-    out <- offset + seq_len(n)
-    offset <<- offset + n
-    out
-  })
-  vecvec::unvecvec(pos, ptype = integer())
+  vctrs::vec_init(new_stylish(), n)
 }
 
 #' Style tables and style properties
@@ -196,11 +80,7 @@ style_table <- function(x) {
   if (!is_stylish(x)) {
     cli::cli_abort("{.arg x} must be a {.cls stylish} or {.cls mixcel} vector.")
   }
-  rows <- lapply(x@x, xl_style_rows)
-  vctrs::vec_slice(
-    vctrs::vec_rbind(empty_style_table(), !!!rows),
-    vecvec_positions(x)
-  )
+  tibble::new_tibble(vctrs::vec_data(x))
 }
 
 style_field <- function(field) {
@@ -244,61 +124,65 @@ fill_bg_color <- style_field("fill_bg_color")
 
 # Printing ---------------------------------------------------------------------
 
-#' @exportS3Method vctrs::vec_ptype_full "mixcel::stylish"
-`vec_ptype_full.mixcel::stylish` <- function(x, ...) "stylish"
+#' @export
+format.mixcel_stylish <- function(x, ...) {
+  format_style_rows(vctrs::vec_data(x))
+}
 
-#' @exportS3Method vctrs::vec_ptype_abbr "mixcel::stylish"
-`vec_ptype_abbr.mixcel::stylish` <- function(x, ...) "style"
+# "Calibri 11 b [#FFFF00]": font, size, b(old) i(talic) u(nderline)
+# s(trikethrough), and the fill colour of a solid fill.
+format_style_rows <- function(s) {
+  flags <- paste0(
+    ifelse(s$font_bold %in% TRUE, "b", ""),
+    ifelse(s$font_italic %in% TRUE, "i", ""),
+    ifelse(!is.na(s$font_underline) & s$font_underline != "none", "u", ""),
+    ifelse(s$font_strike %in% TRUE, "s", "")
+  )
+  out <- paste0(
+    ifelse(is.na(s$font_name), "", s$font_name),
+    ifelse(is.na(s$font_size), "", paste0(" ", format(s$font_size, trim = TRUE))),
+    ifelse(nzchar(flags), paste0(" ", flags), "")
+  )
+  fill <- s$fill_pattern %in% "solid" & !is.na(s$fill_fg_color)
+  out[fill] <- paste0(out[fill], " [", s$fill_fg_color[fill], "]")
+  out <- trimws(out)
+  out[!nzchar(out)] <- "<style>"
+  out[rowSums(!is.na(as.data.frame(s))) == 0L] <- NA_character_
+  out
+}
 
-# One entry per cell, shown as printed, instead of vecvec's internal parts.
-#' @exportS3Method utils::str "mixcel::stylish"
-`str.mixcel::stylish` <- function(object, ..., indent.str = " ", list.len = 99L) {
-  n <- length(object)
-  cat("<stylish> List of ", n, "\n", sep = "")
-  shown <- format(object[seq_len(min(n, list.len))])
+#' @export
+vec_ptype_full.mixcel_stylish <- function(x, ...) "stylish"
+
+#' @export
+vec_ptype_abbr.mixcel_stylish <- function(x, ...) "style"
+
+#' @export
+obj_str_data.mixcel_stylish <- function(x, ...) {
+  shown <- format(x)
   shown[is.na(shown)] <- "<NA>"
-  if (length(shown)) cat(paste0(indent.str, "$ : ", shown, "\n"), sep = "")
-  if (n > list.len) cat(indent.str, " [list output truncated]\n", sep = "")
-  invisible()
+  cat(" ", paste(shown, collapse = ", "), "\n", sep = "")
+  invisible(x)
 }
 
 # vctrs ------------------------------------------------------------------------
 
-# Registered in .onLoad() with vecvec::vecvec_register(). An empty container
-# holds no types and means "styles of any table".
-vec_ptype2_stylish <- function(x, y, ...) class_stylish()
+#' @export
+vec_ptype2.mixcel_stylish.mixcel_stylish <- function(x, y, ...) new_stylish()
 
-# Missing values become missing styles.
-vec_cast_to_stylish <- function(x, to, ...) {
-  if (is_stylish(x)) {
-    return(x)
-  }
-  if (is_bare_missing(x)) {
-    return(stylish_na(length(x)))
-  }
-  vctrs::stop_incompatible_cast(x, to, x_arg = "", to_arg = "")
+#' @export
+vec_cast.mixcel_stylish.mixcel_stylish <- function(x, to, ...) x
+
+# Styles are equal when their properties are, so `==`, `vec_equal()`,
+# `unique()` and joins compare formatting. They have no order.
+#' @export
+vec_proxy_equal.mixcel_stylish <- function(x, ...) {
+  style_key(vctrs::vec_data(x))
 }
 
-is_bare_missing <- function(x) is.logical(x) && !is.object(x) && all(is.na(x))
-
-# A single table's styles can join a stylish vector.
-#' @exportS3Method vctrs::vec_ptype2 "mixcel::stylish.xl_style"
-`vec_ptype2.mixcel::stylish.xl_style` <- function(x, y, ...) class_stylish()
-
-#' @exportS3Method vctrs::vec_ptype2 "xl_style.mixcel::stylish"
-`vec_ptype2.xl_style.mixcel::stylish` <- function(x, y, ...) class_stylish()
-
-#' @exportS3Method vctrs::vec_cast "mixcel::stylish.xl_style"
-`vec_cast.mixcel::stylish.xl_style` <- function(x, to, ...) {
-  vecvec::vecvec_cast(class_stylish(list(x)), to)
-}
-
-# Styles are equal when their decoded properties are, whichever table they
-# point into, so `vec_equal()`, `vec_match()`, `unique()` and joins compare
-# formatting.
-#' @exportS3Method vctrs::vec_proxy_equal "mixcel::stylish"
-`vec_proxy_equal.mixcel::stylish` <- function(x, ...) {
-  style_key(style_table(x))
+#' @export
+vec_proxy_compare.mixcel_stylish <- function(x, ...) {
+  cli::cli_abort("Ordering is not supported for cell styles.", call = NULL)
 }
 
 # One string per style row, for equality: properties that are NA (e.g. an
@@ -316,20 +200,3 @@ style_key <- function(rows) {
   key
 }
 
-#' @exportS3Method base::duplicated "mixcel::stylish"
-`duplicated.mixcel::stylish` <- function(x, incomparables = FALSE, ...) {
-  duplicated(style_table(x), incomparables = incomparables, ...)
-}
-
-# vecvec stores other inputs to c() as parts unchanged, so cast them first.
-# A single style is a length-1 stylish vector.
-#' @exportS3Method base::`[[` "mixcel::stylish"
-`[[.mixcel::stylish` <- function(x, i, ...) {
-  vctrs::vec_slice(x, vctrs::vec_as_location2(i, length(x), names(x)))
-}
-
-#' @exportS3Method base::c "mixcel::stylish"
-`c.mixcel::stylish` <- function(...) {
-  dots <- lapply(unname(rlang::list2(...)), vec_cast_to_stylish, to = class_stylish())
-  vctrs::vec_c(!!!dots)
-}

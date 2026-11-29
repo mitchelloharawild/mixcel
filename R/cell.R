@@ -1,46 +1,17 @@
-# Cells: values with their styles attached, as a vecvec ------------------------
+# Cells: values with their styles, as a vctrs record ---------------------------
 #
-# read_mixcel() returns every column as a `mixcel` vector: a vecvec of the
-# cell values (one part per value type) with the cells' styles attached as
-# the `style` property, a stylish vector of the same length.
+# read_mixcel() returns every column as a `mixcel` vector, a vctrs record of
+# two fields of the same length:
 #
-#   column              data (vecvec of values)    @style (stylish)
-#   ------------------  -------------------------  ----------------
-#   2017-02-27  <style> <POSIXct> part             one style per cell,
-#   "hello"     <style> <chr> part                 blank cells
-#   42          <style> <dbl> part                 included
-#   (blank)     <style> NA
+#   value  the cell values: a plain vector if the cells share one type, a
+#          mixed-type vecvec otherwise, `unspecified` if there are none
+#   style  a stylish vector (R/stylish.R), one style per cell, blank cells
+#          included
 #
-# Because the values are stored as an ordinary vecvec, a column of one type is
-# stored as the plain vector of that type (vecvec >= 2.0.0), so base R sees its
-# values: paste(), toupper(), nchar(), grepl(), ifelse(), as.numeric(), ...
-# work as for the plain vector. Those that keep attributes (toupper(), gsub())
-# keep the styles; those that build new vectors (paste()) return plain ones.
-# The methods below that move elements (`[`, `[[<-`, rep(), c(), and vctrs
-# slicing and combining) move the styles with them.
-
-# Container --------------------------------------------------------------------
-
-new_class_mixcel <- function() {
-  S7::new_class(
-    "mixcel",
-    parent = vecvec::class_vecvec,
-    package = "mixcel",
-    properties = list(
-      # NULL: no formatting information
-      style = S7::new_property(S7::class_any, default = NULL)
-    ),
-    validator = function(self) {
-      style <- self@style
-      if (!is.null(style) && !is_stylish(style)) {
-        return("@style must be a <stylish> vector or NULL")
-      }
-      if (!is.null(style) && length(style) != length(self)) {
-        return("@style must have one style per element")
-      }
-    }
-  )
-}
+# vctrs slices, combines and proxies the record, so `[`, `c()`, `rep()`,
+# sorting and dplyr verbs keep each cell's style with its value. The methods
+# here only decide the common type of the values: cells of one type stay that
+# type, and cells of different types become a vecvec, so no cell is coerced.
 
 #' Spreadsheet cells: values with their styles
 #'
@@ -50,22 +21,20 @@ new_class_mixcel <- function() {
 #' column as a `mixcel` vector. `mixcel()` makes one from values and,
 #' optionally, styles; combine them with [c()] to mix types.
 #'
-#' The values are stored as an ordinary [vecvec][vecvec::vecvec], so a column
-#' of one type is stored as the plain vector of that type and base R
-#' functions work on it: `paste()`, `toupper()`, `nchar()`, `as.numeric()`,
-#' `ifelse()`, ... Those that keep a vector's attributes, such as `toupper()`,
-#' `substr()` and `gsub()`, keep the styles too; those that build a new
-#' vector, such as `paste()`, return a plain vector. Subsetting, `rep()`,
-#' `c()`, sorting, `unique()`, arithmetic and dplyr verbs keep each cell's
-#' style with its value.
+#' Subsetting, `rep()`, `c()`, sorting, `unique()`, arithmetic and dplyr
+#' verbs keep each cell's style with its value. Comparisons, `as.character()`,
+#' `as.numeric()`, `paste()` and summaries such as `sum()` act on the values
+#' and return plain vectors. For other functions, take the values out with
+#' [cell_value()].
+#'
+#' Combining cells of one type keeps that type; combining cells of different
+#' types gives a mixed-type [vecvec][vecvec::vecvec] of values, so cells are
+#' never coerced.
 #'
 #' In a tibble, the column type is the type of the values, as for the plain
 #' vector of [cell_value()], marked with `~` if the cells are styled:
 #' `<chr~>` for styled text, `<dbl>` for numbers without formatting,
 #' `<vecvec~>` for a styled column of mixed types.
-#'
-#' `class_mixcel` is the S7 class, a subclass of [vecvec::class_vecvec] with
-#' a `style` property.
 #'
 #' @param value A vector of cell values, or a [vecvec][vecvec::vecvec] of
 #'   values of several types.
@@ -79,7 +48,6 @@ new_class_mixcel <- function() {
 #' x
 #' tibble::tibble(x)
 #'
-#' # Base R sees the values of a single-type column
 #' df <- read_mixcel(mixcel_example("clippy.xlsx"))
 #' paste(df$name, "(from clippy.xlsx)")
 #' @export
@@ -96,42 +64,33 @@ mixcel <- function(value = logical(), style = NULL) {
 }
 
 #' @rdname mixcel
-#' @usage NULL
-#' @export
-class_mixcel <- new_class_mixcel()
-
-#' @rdname mixcel
 #' @param x An object.
 #' @export
 is_mixcel <- function(x) {
-  S7::S7_inherits(x, class_mixcel)
+  inherits(x, "mixcel")
 }
 
-# A mixcel of `values` (a vector, a vecvec or a mixcel) with `style`.
-new_mixcel <- function(values = logical(), style = NULL) {
-  if (vecvec::is_vecvec(values)) {
-    values <- mixcel_values(values)
-    parts <- values@x
-    i <- vecvec_positions(values)
-  } else {
-    parts <- list(values)
-    i <- seq_len(vctrs::vec_size(values))
+# A mixcel of `value` with `style` (missing styles if NULL). Values that are
+# all missing are blank cells: `unspecified`, so they take the type of the
+# cells they are combined with.
+new_mixcel <- function(value = logical(), style = NULL) {
+  if (is_mixcel(value)) {
+    value <- cell_values_raw(value)
   }
-  class_mixcel(x = parts, i = i, style = style)
+  if (is_bare_missing(value)) {
+    value <- vctrs::unspecified(length(value))
+  }
+  if (is.null(style)) {
+    style <- stylish_na(vctrs::vec_size(value))
+  }
+  vctrs::new_rcrd(list(value = value, style = style), class = "mixcel")
 }
 
-# The values as a plain vecvec, without styles. Only the style and the class
-# change: vecvec's own attributes (e.g. the mark vecvec_cast() leaves on a
-# single-type vecvec cast to a mixed type) are kept.
-mixcel_values <- function(x) {
-  if (!is_mixcel(x)) {
-    return(x)
-  }
-  attr(x, "style") <- NULL
-  attr(x, "S7_class") <- vecvec::class_vecvec
-  class(x) <- c("vecvec::vecvec", "S7_object")
-  x
+is_bare_missing <- function(x) {
+  is.logical(x) && !is.object(x) && length(x) > 0L && all(is.na(x))
 }
+
+cell_values_raw <- function(x) vctrs::field(x, "value")
 
 #' Cell values and styles
 #'
@@ -152,33 +111,25 @@ mixcel_values <- function(x) {
 #' @export
 cell_value <- function(x) {
   check_mixcel(x)
-  values <- mixcel_values(x)
-  if (length(values@x) == 0L) {
-    return(rep(NA, length(x)))
+  value <- cell_values_raw(x)
+  if (inherits(value, "vctrs_unspecified")) {
+    return(rep(NA, length(value)))
   }
-  if (length(values@x) == 1L) {
-    return(vecvec::unvecvec(values))
+  # a vecvec left with values of one type (e.g. after subsetting) or none
+  if (vecvec::is_vecvec(value) && length(value@x) <= 1L) {
+    if (length(value@x) == 0L) {
+      return(rep(NA, length(value)))
+    }
+    return(vecvec::unvecvec(value))
   }
-  values
+  value
 }
 
 #' @rdname cell_value
 #' @export
 cell_style <- function(x) {
   check_mixcel(x)
-  style <- x@style
-  if (is.null(style)) {
-    return(stylish_na(length(x)))
-  }
-  if (length(style) != length(x)) {
-    cli::cli_abort(
-      c(
-        "The styles of {.arg x} are out of step with its values.",
-        "i" = "This is a bug in mixcel: an operation moved the values but not the styles."
-      )
-    )
-  }
-  style
+  vctrs::field(x, "style")
 }
 
 check_mixcel <- function(x, arg = rlang::caller_arg(x), call = rlang::caller_env()) {
@@ -187,178 +138,203 @@ check_mixcel <- function(x, arg = rlang::caller_arg(x), call = rlang::caller_env
   }
 }
 
-# Values and styles of any vector, for combining: other vectors are values
-# without formatting.
-as_cells <- function(x) {
-  if (is_mixcel(x)) {
-    return(list(values = mixcel_values(x), style = cell_style(x)))
-  }
-  list(values = vecvec::vecvec(x), style = stylish_na(vctrs::vec_size(x)))
-}
-
-# Moving elements: styles move with their values -------------------------------
-
-#' @exportS3Method base::`[` "mixcel::mixcel"
-`[.mixcel::mixcel` <- function(x, i, ...) {
-  if (missing(i)) {
-    return(x)
-  }
-  style <- if (is.null(x@style)) NULL else cell_style(x)[i]
-  new_mixcel(mixcel_values(x)[i], style)
-}
-
-# A single cell's value, as `[[` of a plain vector.
-#' @exportS3Method base::`[[` "mixcel::mixcel"
-`[[.mixcel::mixcel` <- function(x, i, ...) {
-  mixcel_values(x)[[i]]
-}
-
-#' @exportS3Method base::`[<-` "mixcel::mixcel"
-`[<-.mixcel::mixcel` <- function(x, i, ..., value) {
-  cells <- as_cells(value)
-  values <- mixcel_values(x)
-  style <- cell_style(x)
-  values[i] <- cells$values
-  style[i] <- cells$style
-  new_mixcel(values, style)
-}
-
-#' @exportS3Method base::`[[<-` "mixcel::mixcel"
-`[[<-.mixcel::mixcel` <- function(x, i, ..., value) {
-  cells <- as_cells(value)
-  values <- mixcel_values(x)
-  style <- cell_style(x)
-  values[[i]] <- cells$values
-  style[[i]] <- cells$style
-  new_mixcel(values, style)
-}
-
-#' @exportS3Method base::rep "mixcel::mixcel"
-`rep.mixcel::mixcel` <- function(x, ...) {
-  style <- if (is.null(x@style)) NULL else rep(cell_style(x), ...)
-  new_mixcel(rep(mixcel_values(x), ...), style)
-}
-
-#' @exportS3Method base::c "mixcel::mixcel"
-`c.mixcel::mixcel` <- function(...) {
-  cells <- lapply(unname(rlang::list2(...)), as_cells)
-  new_mixcel(
-    vctrs::vec_c(!!!lapply(cells, `[[`, "values")),
-    vctrs::vec_c(!!!lapply(cells, `[[`, "style"))
-  )
-}
-
-# Operations act on the values: comparisons give plain logicals, other
-# results keep the styles of the (first) mixcel operand.
-#' @exportS3Method base::Ops "mixcel::mixcel"
-`Ops.mixcel::mixcel` <- function(e1, e2) {
-  unary <- missing(e2)
-  styled <- if (is_mixcel(e1)) e1 else e2
-  v1 <- mixcel_values(e1)
-  res <- if (unary) get(.Generic)(v1) else get(.Generic)(v1, mixcel_values(e2))
-  if (.Generic %in% c("==", "!=", "<", ">", "<=", ">=", "&", "|", "!") || is.logical(res)) {
-    return(res)
-  }
-  style <- if (is.null(styled@style)) NULL else vctrs::vec_recycle(cell_style(styled), length(res))
-  new_mixcel(res, style)
-}
-
-#' @exportS3Method base::Math "mixcel::mixcel"
-`Math.mixcel::mixcel` <- function(x, ...) {
-  res <- get(.Generic)(mixcel_values(x), ...)
-  if (length(res) != length(x)) {
-    return(res)
-  }
-  new_mixcel(res, x@style)
-}
-
-#' @exportS3Method base::Summary "mixcel::mixcel"
-`Summary.mixcel::mixcel` <- function(..., na.rm = FALSE) {
-  args <- lapply(list(...), mixcel_values)
-  do.call(.Generic, c(args, na.rm = na.rm))
-}
-
-# Labels -----------------------------------------------------------------------
-
 # Does any cell have a style?
 mixcel_is_styled <- function(x) {
-  !is.null(x@style) && any(!is.na(x@style))
+  any(!is.na(cell_style(x)))
+}
+
+# Printing ---------------------------------------------------------------------
+
+#' @export
+format.mixcel <- function(x, ...) {
+  format(cell_value(x), ...)
+}
+
+#' @export
+obj_print_data.mixcel <- function(x, ...) {
+  vctrs::obj_print_data(cell_value(x), ...)
+  invisible(x)
+}
+
+#' @export
+obj_str_data.mixcel <- function(x, ...) {
+  vctrs::obj_str_data(cell_value(x), ...)
+  invisible(x)
 }
 
 # The column type in a tibble is the type of the values (as pillar shows
 # them), marked with "~" if any cell is styled: `<chr~>`, `<dbl>`.
-#' @exportS3Method pillar::type_sum "mixcel::mixcel"
-`type_sum.mixcel::mixcel` <- function(x, ...) {
-  paste0(pillar::type_sum(cell_value(x), ...), if (mixcel_is_styled(x)) "~")
+#' @exportS3Method pillar::type_sum
+type_sum.mixcel <- function(x) {
+  paste0(pillar::type_sum(cell_value(x)), if (mixcel_is_styled(x)) "~")
 }
 
-#' @exportS3Method vctrs::vec_ptype_abbr "mixcel::mixcel"
-`vec_ptype_abbr.mixcel::mixcel` <- function(x, ...) {
+#' @exportS3Method pillar::pillar_shaft
+pillar_shaft.mixcel <- function(x, ...) {
+  pillar::pillar_shaft(cell_value(x), ...)
+}
+
+#' @export
+vec_ptype_abbr.mixcel <- function(x, ...) {
   paste0(vctrs::vec_ptype_abbr(cell_value(x)), if (mixcel_is_styled(x)) "~")
 }
 
 # The printed header: the full type of the values, prefixed with "stylish"
 # if any cell is styled: `<stylish character[4]>`, `<double[1]>`.
-#' @exportS3Method vctrs::vec_ptype_full "mixcel::mixcel"
-`vec_ptype_full.mixcel::mixcel` <- function(x, ...) {
+#' @export
+vec_ptype_full.mixcel <- function(x, ...) {
   paste0(if (mixcel_is_styled(x)) "stylish ", vctrs::vec_ptype_full(cell_value(x)))
+}
+
+# Values -----------------------------------------------------------------------
+
+# A single cell's value, as `[[` of a plain vector.
+#' @export
+`[[.mixcel` <- function(x, i, ...) {
+  cell_value(x)[[i]]
+}
+
+# Assigning cells of another type widens the values (to a vecvec) rather
+# than coercing the new cells.
+#' @export
+`[<-.mixcel` <- function(x, i, value) {
+  ptype <- vctrs::vec_ptype2(x, value)
+  x <- vctrs::vec_cast(x, ptype)
+  if (missing(i)) {
+    i <- seq_along(x)
+  }
+  vctrs::vec_assign(x, i, vctrs::vec_cast(value, ptype))
+}
+
+#' @export
+`[[<-.mixcel` <- function(x, i, value) {
+  x[i] <- value
+  x
+}
+
+#' @export
+as.character.mixcel <- function(x, ...) as.character(cell_value(x), ...)
+
+#' @export
+as.double.mixcel <- function(x, ...) as.double(cell_value(x), ...)
+
+#' @export
+as.integer.mixcel <- function(x, ...) as.integer(cell_value(x), ...)
+
+#' @export
+as.logical.mixcel <- function(x, ...) as.logical(cell_value(x), ...)
+
+# Operations act on the values: comparisons give plain logicals, other
+# results keep the styles of the (first) mixcel operand.
+#' @export
+Ops.mixcel <- function(e1, e2) {
+  unary <- missing(e2)
+  styled <- if (is_mixcel(e1)) e1 else e2
+  v1 <- if (is_mixcel(e1)) cell_value(e1) else e1
+  res <- if (unary) {
+    get(.Generic)(v1)
+  } else {
+    get(.Generic)(v1, if (is_mixcel(e2)) cell_value(e2) else e2)
+  }
+  if (is.logical(res) || length(res) != length(styled)) {
+    return(res)
+  }
+  new_mixcel(res, cell_style(styled))
+}
+
+#' @export
+Math.mixcel <- function(x, ...) {
+  res <- get(.Generic)(cell_value(x), ...)
+  if (length(res) != length(x)) {
+    return(res)
+  }
+  new_mixcel(res, cell_style(x))
+}
+
+#' @export
+Summary.mixcel <- function(..., na.rm = FALSE) {
+  args <- lapply(list(...), function(a) if (is_mixcel(a)) cell_value(a) else a)
+  do.call(.Generic, c(args, na.rm = na.rm))
+}
+
+#' @export
+vec_math.mixcel <- function(.fn, .x, ...) {
+  vctrs::vec_math_base(.fn, cell_value(.x), ...)
 }
 
 # vctrs ------------------------------------------------------------------------
 
-# vctrs slices and combines the proxy, a data frame of the values and their
-# styles, so dplyr verbs (filter(), arrange(), bind_rows(), joins, ...) keep
-# each cell's style.
-#' @exportS3Method vctrs::vec_proxy "mixcel::mixcel"
-`vec_proxy.mixcel::mixcel` <- function(x, ...) {
-  vctrs::new_data_frame(list(value = mixcel_values(x), style = cell_style(x)))
-}
-
-#' @exportS3Method vctrs::vec_restore "mixcel::mixcel"
-`vec_restore.mixcel::mixcel` <- function(x, to, ...) {
-  new_mixcel(x$value, x$style)
-}
-
 # Cells are equal and ordered by their values.
-#' @exportS3Method vctrs::vec_proxy_equal "mixcel::mixcel"
-`vec_proxy_equal.mixcel::mixcel` <- function(x, ...) {
-  vctrs::vec_proxy_equal(mixcel_values(x))
+#' @export
+vec_proxy_equal.mixcel <- function(x, ...) {
+  vctrs::vec_proxy_equal(cell_values_raw(x))
 }
 
-#' @exportS3Method vctrs::vec_proxy_compare "mixcel::mixcel"
-`vec_proxy_compare.mixcel::mixcel` <- function(x, ...) {
-  vctrs::vec_proxy_compare(mixcel_values(x))
+#' @export
+vec_proxy_compare.mixcel <- function(x, ...) {
+  vctrs::vec_proxy_compare(cell_values_raw(x))
 }
 
-# Registered in .onLoad() with vecvec::vecvec_register(). An empty container
-# holds no types and means "cells of any type"; it carries the common type of
-# the styles, which vctrs uses to restore the styles of the proxy.
-vec_ptype2_mixcel <- function(x, y, ...) {
-  style_ptype <- function(v) {
-    if (is_mixcel(v)) vctrs::vec_ptype(cell_style(v)) else vctrs::vec_ptype(stylish_na(0L))
+# The common type of two sets of values: blanks take the other type, one
+# type stays itself, different types become a vecvec.
+value_ptype2 <- function(x, y) {
+  x <- vctrs::vec_ptype(x)
+  y <- vctrs::vec_ptype(y)
+  if (inherits(x, "vctrs_unspecified")) {
+    return(y)
   }
-  class_mixcel(style = vctrs::vec_ptype2(style_ptype(x), style_ptype(y)))
-}
-
-# Other vectors become cells without formatting, with styles of the type
-# `to` carries (see vec_ptype2_mixcel()).
-vec_cast_to_mixcel <- function(x, to, ...) {
-  if (!is_mixcel(x)) {
-    x <- new_mixcel(x)
+  if (inherits(y, "vctrs_unspecified") || identical(x, y)) {
+    return(x)
   }
-  cast_mixcel_style(x, to)
+  vecvec::vecvec()
 }
 
-# Casting between mixcels casts the styles too, so the style columns of the
-# proxies vctrs combines have one type. Registered in .onLoad(), after
-# vecvec::vecvec_register() (which registers vecvec's own cast here).
-vec_cast_mixcel_mixcel <- function(x, to, ...) {
-  vecvec::vecvec_cast(cast_mixcel_style(x, to), to)
-}
-
-cast_mixcel_style <- function(x, to) {
-  if (!is.null(to@style)) {
-    x@style <- vctrs::vec_cast(cell_style(x), to@style)
+value_cast <- function(x, to) {
+  if (inherits(x, "vctrs_unspecified")) {
+    return(vctrs::vec_init(to, length(x)))
   }
-  x
+  if (inherits(to, "vctrs_unspecified")) {
+    return(x)
+  }
+  vctrs::vec_cast(x, to)
+}
+
+as_mixcel <- function(x) if (is_mixcel(x)) x else new_mixcel(x)
+
+#' @export
+vec_ptype2.mixcel.mixcel <- function(x, y, ...) {
+  new_mixcel(
+    value_ptype2(cell_values_raw(x), cell_values_raw(y)),
+    new_stylish()
+  )
+}
+
+#' @export
+vec_cast.mixcel.mixcel <- function(x, to, ...) {
+  new_mixcel(value_cast(cell_values_raw(x), cell_values_raw(to)), cell_style(x))
+}
+
+# Plain vectors combine with cells as cells without formatting. Registered
+# in .onLoad() for each type cells hold.
+mixcel_plain_ptype2 <- function(x, y, ...) {
+  vec_ptype2.mixcel.mixcel(as_mixcel(x), as_mixcel(y))
+}
+
+mixcel_plain_cast_to <- function(x, to, ...) {
+  vec_cast.mixcel.mixcel(new_mixcel(x), to)
+}
+
+mixcel_plain_types <- c(
+  "logical", "integer", "double", "character", "Date", "POSIXct", "xl_error",
+  "vecvec::vecvec"
+)
+
+.onLoad <- function(libname, pkgname) {
+  vctrs_ns <- asNamespace("vctrs")
+  for (type in mixcel_plain_types) {
+    registerS3method("vec_ptype2", paste0("mixcel.", type), mixcel_plain_ptype2, envir = vctrs_ns)
+    registerS3method("vec_ptype2", paste0(type, ".mixcel"), mixcel_plain_ptype2, envir = vctrs_ns)
+    registerS3method("vec_cast", paste0("mixcel.", type), mixcel_plain_cast_to, envir = vctrs_ns)
+  }
+  invisible()
 }

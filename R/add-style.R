@@ -86,7 +86,7 @@ add_style <- function(x, font = NULL, fill = NULL, border = NULL, align = NULL,
     solid <- !is.na(rows$fill_fg_color) & (is.na(rows$fill_pattern) | rows$fill_pattern == "none")
     rows$fill_pattern[solid] <- "solid"
   }
-  mixcel_set_style(cells, stylish_from_rows(rows))
+  mixcel_set_style(cells, new_stylish(rows))
 }
 
 # The style table columns set by add_style()'s arguments, as a named list.
@@ -198,18 +198,9 @@ as_style_color <- function(x, arg, call) {
   out
 }
 
-# A stylish vector from one style table row per element: the distinct rows
-# become its style table. Rows with no properties are missing styles.
-stylish_from_rows <- function(rows) {
-  key <- style_key(rows)
-  first <- !duplicated(key) & !is.na(key)
-  ids <- match(key, key[first])
-  new_stylish(ids, vctrs::vec_slice(rows, first))
-}
-
 # `x` with its styles replaced by `style` (a stylish vector of the same
 # length).
 mixcel_set_style <- function(x, style) {
-  x@style <- style
+  vctrs::field(x, "style") <- style
   x
 }

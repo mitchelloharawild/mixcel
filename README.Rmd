@@ -84,11 +84,11 @@ cell_style(styled$value)
 cell_style(styled$note)
 ```
 
-A column of one type is stored as the plain vector of that type, so base R
-functions work on it as usual:
+Coercions such as `paste()` and `as.numeric()` act on the values; for other
+functions, take the values out with `cell_value()`:
 
 ```{r base-functions}
-df |> dplyr::mutate(name = paste(name, "(Clippy)"))
+df |> dplyr::mutate(chars = nchar(cell_value(name)), name = paste(name, "(Clippy)"))
 ```
 
 Errors are kept as `xl_error` values rather than becoming `NA`:

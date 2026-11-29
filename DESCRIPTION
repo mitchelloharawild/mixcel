@@ -40,7 +40,6 @@ Imports:
     grDevices,
     pillar,
     rlang,
-    S7 (>= 0.2.2),
     tibble,
     utils,
     vctrs,

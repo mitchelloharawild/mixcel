@@ -470,10 +470,10 @@ header_names_tree <- function(raw, col_span) {
   header_tree(nodes$nodes, nodes$labels)
 }
 
-# Turn one raw column into a mixcel vector (R/cell.R): the values of the
-# slots that have values, with blank cells as missing values, and every cell's
-# style attached. `styles` is the style table the column's style ids point
-# into.
+# Turn one raw column into a mixcel vector (R/cell.R): its values (a plain
+# vector if all non-blank cells share one type, a vecvec otherwise, none if
+# all are blank) with every cell's style attached. `styles` is the style
+# table the column's style ids point into.
 build_values <- function(col, styles = empty_style_table()) {
   slots <- col$slots
   slots$err <- new_xl_error(slots$err)
@@ -485,13 +485,20 @@ build_values <- function(col, styles = empty_style_table()) {
   if (is.null(ids) || nrow(styles) == 0L) {
     ids <- rep(NA_integer_, length(type))
   }
+  style <- stylish_from_ids(ids, styles)
 
+  if (!any(keep)) {
+    return(new_mixcel(vctrs::unspecified(length(type)), style))
+  }
+  if (sum(keep) == 1L) {
+    return(new_mixcel(vctrs::vec_slice(slots[[which(keep)]], col$pos), style))
+  }
   slots <- unname(slots[keep])
   offs <- c(0L, cumsum(lengths(slots)))[seq_along(slots)]
   remap <- rep(NA_integer_, length(keep))
   remap[keep] <- seq_along(slots)
   i <- offs[remap[type]] + col$pos
-  class_mixcel(x = slots, i = i, style = new_stylish(ids, styles))
+  new_mixcel(vecvec::class_vecvec(x = slots, i = i), style)
 }
 
 set_mixcel_names <- function(l, .name_repair = "unique") {

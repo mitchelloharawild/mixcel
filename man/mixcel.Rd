@@ -2,7 +2,6 @@
 % Please edit documentation in R/cell.R
 \name{mixcel}
 \alias{mixcel}
-\alias{class_mixcel}
 \alias{is_mixcel}
 \title{Spreadsheet cells: values with their styles}
 \usage{
@@ -30,29 +29,26 @@ column as a \code{mixcel} vector. \code{mixcel()} makes one from values and,
 optionally, styles; combine them with \code{\link[=c]{c()}} to mix types.
 }
 \details{
-The values are stored as an ordinary \link[vecvec:vecvec]{vecvec}, so a column
-of one type is stored as the plain vector of that type and base R
-functions work on it: \code{paste()}, \code{toupper()}, \code{nchar()}, \code{as.numeric()},
-\code{ifelse()}, ... Those that keep a vector's attributes, such as \code{toupper()},
-\code{substr()} and \code{gsub()}, keep the styles too; those that build a new
-vector, such as \code{paste()}, return a plain vector. Subsetting, \code{rep()},
-\code{c()}, sorting, \code{unique()}, arithmetic and dplyr verbs keep each cell's
-style with its value.
+Subsetting, \code{rep()}, \code{c()}, sorting, \code{unique()}, arithmetic and dplyr
+verbs keep each cell's style with its value. Comparisons, \code{as.character()},
+\code{as.numeric()}, \code{paste()} and summaries such as \code{sum()} act on the values
+and return plain vectors. For other functions, take the values out with
+\code{\link[=cell_value]{cell_value()}}.
+
+Combining cells of one type keeps that type; combining cells of different
+types gives a mixed-type \link[vecvec:vecvec]{vecvec} of values, so cells are
+never coerced.
 
 In a tibble, the column type is the type of the values, as for the plain
 vector of \code{\link[=cell_value]{cell_value()}}, marked with \code{~} if the cells are styled:
 \verb{<chr~>} for styled text, \verb{<dbl>} for numbers without formatting,
 \verb{<vecvec~>} for a styled column of mixed types.
-
-\code{class_mixcel} is the S7 class, a subclass of \link[vecvec:class_vecvec]{vecvec::class_vecvec} with
-a \code{style} property.
 }
 \examples{
 x <- c(mixcel(as.Date("2026-11-29")), mixcel("date"), mixcel(42))
 x
 tibble::tibble(x)
 
-# Base R sees the values of a single-type column
 df <- read_mixcel(mixcel_example("clippy.xlsx"))
 paste(df$name, "(from clippy.xlsx)")
 }

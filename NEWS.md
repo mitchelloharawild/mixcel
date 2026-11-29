@@ -21,14 +21,14 @@
   threaded comments, and xls (BIFF8) comments, read by a patch to the
   embedded libxls.
 * `read_mixcel()` now keeps every cell's formatting: each column is a
-  `mixcel` vector, a vecvec of the cell values with their styles attached
-  (blank cells keep their style too). A column of one type is stored as the
-  plain vector of that type, so base R functions such as `paste()`,
-  `toupper()` and `as.numeric()` work on it, and subsetting, sorting,
-  `c()` and dplyr verbs keep each cell's style with its value. Column types show the type
-  of the values, marked with `~` if the cells are styled, e.g. `<chr~>` or
-  `<vecvec~>` for mixed types. `cell_value()` gives the values as before (plain vectors for
-  single-type columns, vecvecs for mixed ones) and `cell_style()` the styles.
+  `mixcel` vector, a vctrs record of the cell values and their styles (blank
+  cells keep their style too). Subsetting, sorting, `c()` and dplyr verbs
+  keep each cell's style with its value; combining cells of different types
+  gives mixed-type values rather than coercing them. Column types show the
+  type of the values, marked with `~` if the cells are styled, e.g. `<chr~>`
+  or `<vecvec~>` for mixed types. `cell_value()` gives the values as before
+  (plain vectors for single-type columns, vecvecs for mixed ones) and
+  `cell_style()` the styles.
 * New `stylish` vectors of cell styles (font, number format, fill, borders,
   alignment, protection), with `style_table()` and accessors such as
   `font_bold()`, `font_color()`, `fill_fg_color()` and `num_format()`.
