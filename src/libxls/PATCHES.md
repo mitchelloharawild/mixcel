@@ -41,3 +41,8 @@ and list it here.
   mode, so custom palettes were lost. The workbook is `calloc`-ed, so
   `palette_count` is 0 when there is no PALETTE record and mixcel falls back
   to the default palette (`src/Styles.h`, `defaultIndexedColors()`).
+* `xls.c`, `xls_addCell()`, FORMULA record whose cached result is a Boolean
+  (`resid == 1`): also set `cell->l = 0xFFFD`. Upstream sets `str = "bool"`
+  and leaves `l = 0xFFFF`, the same as for a string result, so readxl's
+  `strncmp(str, "bool", 4)` misread string results such as `"bool"` or
+  `"boolean"` as `FALSE`. `XlsCell::inferType()` uses the marker.

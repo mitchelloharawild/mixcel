@@ -155,3 +155,18 @@ test_that("colours and currencies in number formats aren't dates", {
   expect_true(is.numeric(dat$cost_EUR))
   expect_true(is.numeric(dat$cost_CHF))
 })
+
+test_that("xls formula results that look like markers stay text", {
+  # formula-results.xls: converted from formula-results.fods with
+  # `soffice --headless --convert-to xls formula-results.fods`
+  raw <- read_mixcel_raw_(test_sheet("formula-results.xls"))
+  res <- raw$columns[[2]]
+  expect_identical(res$type, c(4L, 4L, 4L, 4L, 5L, 5L, 5L, 3L, 1L))
+  expect_identical(res$slots$chr, c("error", "errors found", "bool", "boolean"))
+  expect_identical(res$slots$err, c(2L, 1L, 7L))
+  expect_identical(res$slots$lgl, TRUE)
+  expect_identical(res$slots$num, 2)
+  expect_true(all(res$is_formula))
+  df <- read_mixcel(test_sheet("formula-results.xls"))
+  expect_identical(format(df$result[5:7]), c("#DIV/0!", "#NULL!", "#N/A"))
+})

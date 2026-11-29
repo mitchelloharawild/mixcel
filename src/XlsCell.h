@@ -106,13 +106,13 @@ public:
     //   d holds the BErr code, mapped to ERROR.TYPE() codes (CellType.h)
     //   examples:
     //   static: id = 517, str = "error", d = 42, l = 0, xf = 15
-    //   formula: id = 6, str = "error", d = 29, l = 65535, xf = 15
+    //   formula: id = 6, str = "error", d = 29, l = 65534 (mixcel), xf = 15
     //
     // CELL_LOGICAL
     //   boolean or boolean formula whose value (TRUE or FALSE) does not match na
     //   examples:
     //   static: id = 517, str = "bool", d = 0 or 1, l = 0, xf = 15
-    //   formula: id = 6, str = "bool", d = 0 or 1, l = 65535, xf = 15
+    //   formula: id = 6, str = "bool", d = 0 or 1, l = 65533 (mixcel), xf = 15
     //
     // CELL_DATE
     //   number or numeric formula with a date format, whose double value (d)
@@ -174,7 +174,10 @@ public:
         }
 
         // Boolean
-        if (strncmp((char *) cell_->str, "bool", 4) == 0) {
+        // mixcel: libxls is patched to set l = 0xFFFD for Boolean results
+        // (see libxls/PATCHES.md). readxl matched str against "bool", which
+        // also caught string results such as "boolean".
+        if (cell_->l == 0xFFFD) {
           if ( (cell_->d == 0 && na.contains("FALSE")) ||
                (cell_->d == 1 && na.contains("TRUE")) ) {
             ct = CELL_BLANK;
@@ -185,10 +188,9 @@ public:
         }
 
         // error
-        // libxls puts "error" in str for all errors and
-        // puts the error code in d
+        // libxls puts "error" in str for all errors and the error code in d
         //  Code Error
-        //  0x00 #NULL! <-- indistinguishable from "error" formula string :(
+        //  0x00 #NULL!
         //  0x07 #DIV/0!
         //  0x0F #VALUE!
         //  0x17 #REF!
@@ -197,15 +199,16 @@ public:
         //  0x2A #N/A
         //  0x2B #GETTING_DATA
         // mixcel: libxls is patched to set l = 0xFFFE for formula errors
-        // (see libxls/PATCHES.md), which also identifies #NULL!
-        if (cell_->l == 0xFFFE ||
-            (strncmp((char *) cell_->str, "error", 5) == 0 && cell_->d > 0)) {
+        // (see libxls/PATCHES.md). FORMULA records with an error result are
+        // the only place libxls writes "error" for a formula, so this is
+        // definitive. readxl matched str against "error" with d > 0, which
+        // missed #NULL! (code 0) and could catch strings like "errors".
+        if (cell_->l == 0xFFFE) {
           ct = na.contains(asErrorString()) ? CELL_BLANK : CELL_ERROR;
           break;
         }
 
-        // string (or #NULL! error)
-        // d = 0 and str holds string formula result
+        // string: str holds the string formula result
         ct = na.contains((char*) cell_->str, trimWs) ? CELL_BLANK : CELL_TEXT;
       }
       break;

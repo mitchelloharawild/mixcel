@@ -567,6 +567,11 @@ static struct st_cell_data *xls_addCell(xlsWorkSheet* pWS,BOF* bof,BYTE* buf)
 			case 1:		// Boolean
 				memcpy(&cell->d, &d, sizeof(double)); // Required for ARM
                 xls_cell_set_str(cell, strdup("bool"));
+                /* --- mixcel --- */
+                /* mark Boolean results so that they can be told apart from a
+                 * string formula whose value starts with "bool" */
+                cell->l = 0xFFFD;
+                /* --- end mixcel --- */
 				break;
 			case 2:		// error
 				memcpy(&cell->d, &d, sizeof(double)); // Required for ARM
