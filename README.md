@@ -10,8 +10,6 @@ experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](h
 [![R-CMD-check](https://github.com/mitchelloharawild/mixcel/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/mitchelloharawild/mixcel/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
-Excel files are not data. They are a very persuasive imitation of data.
-
 mixcel reads spreadsheets into R and keeps *everything*: the numbers,
 the text pretending to be numbers, the errors, the blanks, the fills,
 the fonts, and the comment from someone who left in 2019. Cells are
