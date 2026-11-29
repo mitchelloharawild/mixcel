@@ -13,6 +13,7 @@
 #include "libxls/xlsstruct.h"
 
 #include "CellType.h"
+#include "Styles.h"
 
 // mixcel: closes a libxls workbook (for std::shared_ptr)
 struct XlsWorkBookCloser {
@@ -34,6 +35,8 @@ class XlsWorkBook {
   bool is1904_;
   std::set<int> dateFormats_;
   std::vector<std::string> stringTable_;
+  // mixcel: the colour palette, icv 0-63 as 6-digit hex (see palette())
+  std::vector<std::string> palette_;
 
   // kept as data + accessor in XlsWorkBook vs. member function in XlsxWorkBook
   int n_sheets_;
@@ -70,6 +73,7 @@ public:
 
     is1904_ = pWB_->is1904;
     cacheDateFormats(pWB_.get());
+    cachePalette(pWB_.get());
   }
 
   // mixcel: the open libxls workbook, shared with whoever holds a copy
@@ -101,7 +105,24 @@ public:
     return stringTable_;
   }
 
+  // mixcel: palette indices (icv) 0-63 as "RRGGBB". 0-7 are fixed; 8-63
+  // come from the PALETTE record if there is one (patched libxls, see
+  // libxls/PATCHES.md), else the default BIFF8 palette.
+  const std::vector<std::string>& palette() const {
+    return palette_;
+  }
+
 private:
+
+  void cachePalette(xls::xlsWorkBook* pWB) {
+    palette_ = defaultIndexedColors();
+    int n = pWB->palette_count;
+    for (int k = 0; k < n && 8 + k < (int) palette_.size(); ++k) {
+      char buf[8];
+      snprintf(buf, sizeof(buf), "%06X", (unsigned int) (pWB->palette[k] & 0xFFFFFF));
+      palette_[8 + k] = buf;
+    }
+  }
 
   void cacheDateFormats(xls::xlsWorkBook* pWB) {
 

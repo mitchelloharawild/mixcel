@@ -510,6 +510,14 @@ typedef struct xlsWorkBook
 
     size_t      summary_len;    // bytes in summary
     size_t      docSummary_len; // bytes in docSummary
+
+    /* --- mixcel --- */
+    /* PALETTE record ([MS-XLS] 2.4.188): palette[k] is the colour of icv
+     * 8 + k as 0x00RRGGBB, for k < palette_count (0 if there is no PALETTE
+     * record, in which case the default palette applies) */
+    DWORD       palette[56];
+    WORD        palette_count;
+    /* --- end mixcel --- */
 }
 xlsWorkBook;
 

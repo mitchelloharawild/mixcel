@@ -1069,6 +1069,22 @@ xls_error_t xls_parseWorkBook(xlsWorkBook* pWB)
 			break;
 
         case XLS_RECORD_PALETTE:
+			/* --- mixcel --- */
+			/* keep the custom palette: WORD ccv, then ccv x {R, G, B, 0} */
+			if (bof1.size >= 2) {
+				WORD ccv = buf[0] + (buf[1] << 8);
+				WORD k;
+				if (ccv > 56)
+					ccv = 56;
+				if (ccv > (bof1.size - 2) / 4)
+					ccv = (bof1.size - 2) / 4;
+				for (k = 0; k < ccv; ++k) {
+					const BYTE *rgb = buf + 2 + 4 * k;
+					pWB->palette[k] = ((DWORD)rgb[0] << 16) | ((DWORD)rgb[1] << 8) | rgb[2];
+				}
+				pWB->palette_count = ccv;
+			}
+			/* --- end mixcel --- */
 			if(xls_debug > 10) {
 				unsigned char *p = buf + 2;
 				int idx, len;

@@ -33,3 +33,11 @@ and list it here.
   and `d` = error code for both errors and leaves `l = 0xFFFF`, so a `#NULL!`
   error (code 0) cannot be told apart from a string formula whose value is
   `"error"`. `XlsCell::inferType()` uses the marker.
+* `xlsstruct.h`, `xlsWorkBook`: new fields `DWORD palette[56]` and
+  `WORD palette_count` at the end of the struct. `xls.c`,
+  `xls_parseWorkBook()`, `XLS_RECORD_PALETTE` case: store the record's
+  colours (`palette[k]` is icv `8 + k` as `0x00RRGGBB`), clamped to 56
+  entries and to the record size. Upstream only prints the record in debug
+  mode, so custom palettes were lost. The workbook is `calloc`-ed, so
+  `palette_count` is 0 when there is no PALETTE record and mixcel falls back
+  to the default palette (`src/Styles.h`, `defaultIndexedColors()`).
