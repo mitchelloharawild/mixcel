@@ -1,0 +1,19 @@
+Package: mixcel
+Title: Read Excel Cells with Their Types, Formatting and Metadata
+Version: 0.0.0.9000
+Authors@R: 
+    person("Mitchell", "O'Hara-Wild", , "mail@mitchelloharawild.com", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0001-6729-7695"))
+Description: Read spreadsheets into R without losing information. Each
+    cell keeps its original value, type (number, text, date, error, blank)
+    and formatting (fills, fonts, comments) in mixed-type vectors, so
+    messy spreadsheets can be inspected and cleaned reproducibly in R.
+License: MIT + file LICENSE
+URL: https://github.com/mitchelloharawild/mixcel
+BugReports: https://github.com/mitchelloharawild/mixcel/issues
+Suggests: 
+    testthat (>= 3.0.0)
+Config/roxygen2/version: 8.1.1
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
