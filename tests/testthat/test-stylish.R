@@ -82,8 +82,6 @@ test_that("styles from different style tables combine", {
   b <- cell_style(read_styled("xls")$name)
   s <- c(a, b)
   expect_length(s, 8)
-  # one part per style table
-  expect_length(s@x, 2)
   expect_identical(style_table(s), vctrs::vec_rbind(style_table(a), style_table(b)))
   expect_identical(format(s[5:8]), format(b))
 })
@@ -132,14 +130,11 @@ test_that("operations act on values and keep styles", {
   expect_identical(cell_value(read_styled()$name) == "a", c(TRUE, FALSE, FALSE, FALSE))
 })
 
-test_that("str() lists one style per cell", {
+test_that("str() shows each cell's style", {
   s <- cell_style(read_styled()$name)
   expect_identical(
     utils::capture.output(str(s)),
-    c(
-      "<stylish> List of 4",
-      " $ : Arial 10 ius", " $ : Calibri 11", " $ : Calibri 11", " $ : Calibri 11 b"
-    )
+    " Arial 10 ius, Calibri 11, Calibri 11, Calibri 11 b"
   )
 })
 
@@ -156,20 +151,11 @@ test_that("files without a styles part give unstyled cells", {
   expect_false(any(grepl("~", vapply(df, pillar::type_sum, character(1)), fixed = TRUE)))
 })
 
-test_that("base R functions see the values of a styled column", {
+test_that("base R coercions and summaries act on the values", {
   x <- read_styled()$name
-  expect_true(is.character(x))
+  expect_false(is.character(x))
   expect_identical(paste(x, "1"), c("a 1", "b 1", "c 1", "d 1"))
-  # functions that keep attributes keep the styles too
-  up <- toupper(x)
-  expect_true(is_mixcel(up))
-  expect_identical(cell_value(up), c("A", "B", "C", "D"))
-  expect_identical(style_table(up), style_table(x))
-  expect_identical(cell_value(gsub("a", "z", x)), c("z", "b", "c", "d"))
-  expect_identical(style_table(substr(x, 1, 1)), style_table(x))
-  expect_identical(nchar(x), rep(1L, 4))
-  expect_identical(grepl("a", x), c(TRUE, FALSE, FALSE, FALSE))
-  expect_identical(ifelse(x == "a", "first", x), c("first", "b", "c", "d"))
+  expect_identical(toupper(x), c("A", "B", "C", "D"))
   expect_identical(as.character(x), c("a", "b", "c", "d"))
   v <- read_styled()$value
   expect_identical(as.numeric(v), c(0.5, NA, NA, NA))

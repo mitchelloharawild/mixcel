@@ -5,11 +5,14 @@
 \alias{mixcel-package}
 \title{mixcel: Read Excel Cells with Their Types, Formatting and Metadata}
 \description{
+\if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
+
 Read spreadsheets into R without losing information. Each cell keeps its original value, type (number, text, date, error, blank) and formatting (fills, fonts, comments) in mixed-type vectors, so messy spreadsheets can be inspected and cleaned reproducibly in R. Supports '.xls' via the embedded 'libxls' C library \url{https://github.com/libxls/libxls} and '.xlsx' via the embedded 'RapidXML' C++ library \url{https://rapidxml.sourceforge.net/}. The reader is adapted from the 'readxl' package.
 }
 \seealso{
 Useful links:
 \itemize{
+  \item \url{https://pkg.mitchelloharawild.com/mixcel/}
   \item \url{https://github.com/mitchelloharawild/mixcel}
   \item Report bugs at \url{https://github.com/mitchelloharawild/mixcel/issues}
 }

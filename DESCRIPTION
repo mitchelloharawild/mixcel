@@ -32,7 +32,7 @@ Description: Read spreadsheets into R without losing information. Each
     'RapidXML' C++ library <https://rapidxml.sourceforge.net/>. The reader
     is adapted from the 'readxl' package.
 License: MIT + file LICENSE
-URL: https://github.com/mitchelloharawild/mixcel
+URL: https://pkg.mitchelloharawild.com/mixcel/, https://github.com/mitchelloharawild/mixcel
 BugReports: https://github.com/mitchelloharawild/mixcel/issues
 Imports:
     cellranger,
@@ -40,7 +40,6 @@ Imports:
     grDevices,
     pillar,
     rlang,
-    S7 (>= 0.2.2),
     tibble,
     utils,
     vctrs,

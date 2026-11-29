@@ -9,12 +9,11 @@ test_that("add_style() styles plain values", {
   expect_identical(pillar::type_sum(mixcel(42)), "dbl")
 })
 
-test_that("every property is vectorised and only distinct styles are stored", {
+test_that("every property is vectorised", {
   x <- add_style(c(1, 2, 3), font = list(bold = c(TRUE, FALSE, TRUE), size = 12))
   expect_identical(font_bold(x), c(TRUE, FALSE, TRUE))
   expect_identical(font_size(x), c(12, 12, 12))
-  st <- attr(cell_style(x)@x[[1]], "styles")
-  expect_equal(nrow(st), 2)
+  expect_length(unique(cell_style(x)), 2)
   expect_error(add_style(1:3, font = list(bold = c(TRUE, FALSE))), "font$bold", fixed = TRUE)
 })
 

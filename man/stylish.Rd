@@ -2,7 +2,6 @@
 % Please edit documentation in R/stylish.R
 \name{stylish}
 \alias{stylish}
-\alias{class_stylish}
 \alias{is_stylish}
 \title{Cell style vectors}
 \usage{
@@ -19,7 +18,8 @@ Styles print as their font, size, flags (\code{b}old, \code{i}talic, \code{u}nde
 \code{s}trikethrough) and solid fill colour, e.g. \verb{Calibri 11 b [#FFFF00]}.
 }
 \details{
-\code{class_stylish} is the S7 class, a subclass of \link[vecvec:class_vecvec]{vecvec::class_vecvec}.
+Styles compare equal when all of their properties are. Cells without
+formatting information have missing styles (every property \code{NA}).
 }
 \seealso{
 \code{\link[=style_table]{style_table()}} and its accessors to get style properties.
