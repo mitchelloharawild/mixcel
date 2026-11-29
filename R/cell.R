@@ -192,9 +192,28 @@ type_sum.mixcel <- function(x) {
   paste0(pillar::type_sum(cell_value(x)), if (mixcel_is_styled(x)) "~")
 }
 
+# In a tibble, cells are shown as pillar shows their values, then styled as
+# format() styles them (font colour, fill, emphasis). The shaft of the values
+# is subclassed so its own format() method lays out (and pads) the cells
+# first; the styles are applied to the padded text, so a fill spans the cell.
 #' @exportS3Method pillar::pillar_shaft
 pillar_shaft.mixcel <- function(x, ...) {
-  pillar::pillar_shaft(cell_value(x), ...)
+  shaft <- pillar::pillar_shaft(cell_value(x), ...)
+  if (!mixcel_is_styled(x)) {
+    return(shaft)
+  }
+  attr(shaft, "mixcel_style") <- cell_style(x)
+  class(shaft) <- c("pillar_shaft_mixcel", class(shaft))
+  shaft
+}
+
+#' @export
+format.pillar_shaft_mixcel <- function(x, width, ...) {
+  out <- NextMethod()
+  # pad (as pillar would later) before styling, so a fill spans the cell
+  text <- pillar::align(as.character(out), attr(out, "width"), rlang::`%||%`(attr(out, "align"), "left"))
+  out[] <- style_text(text, attr(x, "mixcel_style"))
+  out
 }
 
 #' @export

@@ -224,3 +224,23 @@ test_that("format() and print() show cell styles in consoles with colours", {
   y <- add_style("a", font = list(color = "#000000"))
   expect_identical(format(y), "a")
 })
+
+test_that("tibbles show cell styles in consoles with colours", {
+  df <- tibble::tibble(
+    x = add_style(c("hi", "there"), font = list(bold = TRUE), fill = list(pattern = "solid", color = "#FFFF00")),
+    y = mixcel(1:2)
+  )
+  withr::local_options(cli.num_colors = 1L)
+  plain <- utils::capture.output(print(df))
+
+  withr::local_options(crayon.enabled = TRUE, crayon.colors = 256L, cli.num_colors = 256L)
+  shaft <- format(pillar::pillar_shaft(df$x), width = 5)
+  expect_s3_class(shaft, "pillar_ornament")
+  expect_match(shaft[[1]], "\033[1m", fixed = TRUE)
+  expect_match(shaft[[1]], "\033[48;5;", fixed = TRUE)
+  expect_identical(crayon::strip_style(as.character(shaft)), c("hi   ", "there"))
+  # unstyled columns keep pillar's own shaft
+  expect_false(inherits(pillar::pillar_shaft(df$y), "pillar_shaft_mixcel"))
+  # the layout is the same as without colours
+  expect_identical(crayon::strip_style(utils::capture.output(print(df))), plain)
+})
