@@ -1,6 +1,7 @@
 url: https://pkg.mitchelloharawild.com/mixcel
 
 template:
+  bootstrap: 5
   opengraph:
     image:
       src: social-card.png
