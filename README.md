@@ -30,3 +30,30 @@ You can install the development version of mixcel from
 # install.packages("pak")
 pak::pak("mitchelloharawild/mixcel")
 ```
+
+## Example
+
+mixcel reads a sheet like readxl, but never coerces a cell to its
+column’s type. A column of one type is a plain vector; a column of mixed
+types is a vecvec, so the text, numbers and dates of a messy column stay
+as they were:
+
+``` r
+library(mixcel)
+read_mixcel(mixcel_example("clippy.xlsx"))
+#> # A tibble: 4 × 2
+#>   name                 value     
+#>   <chr>                <vecvec>  
+#> 1 Name                 Clippy    
+#> 2 Species              paperclip 
+#> 3 Approx date of death 2007-01-01
+#> 4 Weight in grams      0.9
+```
+
+Errors are kept as `xl_error` values rather than becoming `NA`:
+
+``` r
+xl_error(c("#N/A", "#DIV/0!"))
+#> <xl_error[2]>
+#> [1] #N/A    #DIV/0!
+```

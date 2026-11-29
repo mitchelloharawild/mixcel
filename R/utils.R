@@ -2,7 +2,7 @@
 # Copyright Posit, PBC. MIT licence; see LICENSE.note.
 
 check_file <- function(path) {
-  if (!is_string(path)) {
+  if (!rlang::is_string(path)) {
     stop("`path` must be a string", call. = FALSE)
   }
 
@@ -20,8 +20,4 @@ check_file <- function(path) {
 
 is_integerish <- function(x) {
   floor(x) == x
-}
-
-is_string <- function(x) {
-  length(x) == 1 && is.character(x)
 }
