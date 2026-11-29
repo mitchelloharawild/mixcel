@@ -2,7 +2,6 @@
 % Please edit documentation in R/mixcel-package.R
 \docType{package}
 \name{mixcel-package}
-\alias{mixcel}
 \alias{mixcel-package}
 \title{mixcel: Read Excel Cells with Their Types, Formatting and Metadata}
 \description{

@@ -14,19 +14,19 @@ test_that("mixcel_format() works by extension and signature", {
 test_that("files with and without an extension read the same [xls]", {
   noext <- withr::local_tempfile()
   file.copy(test_sheet("iris-excel-xls.xls"), noext)
-  ref <- read_mixcel(test_sheet("iris-excel-xls.xls"))
-  expect_equal(read_mixcel(noext), ref)
-  expect_equal(read_mixcel_xls(noext), ref)
+  ref <- read_values(test_sheet("iris-excel-xls.xls"))
+  expect_equal(read_values(noext), ref)
+  expect_equal(read_values_xls(noext), ref)
 })
 
 test_that("xlsx is not read as xls and vice versa", {
-  expect_error(read_mixcel_xls(test_sheet("iris-excel-xlsx.xlsx")))
+  expect_error(read_values_xls(test_sheet("iris-excel-xlsx.xlsx")))
   expect_error(
-    read_mixcel_xlsx(test_sheet("iris-excel-xls.xls")),
+    read_values_xlsx(test_sheet("iris-excel-xls.xls")),
     "does not appear to be an xlsx file"
   )
 })
 
 test_that("non-existent file throws error", {
-  expect_error(read_mixcel("foo"), "does not exist")
+  expect_error(read_values("foo"), "does not exist")
 })

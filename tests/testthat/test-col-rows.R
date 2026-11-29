@@ -3,7 +3,7 @@
 # LibreOffice.
 
 read_headers <- function(sheet, ..., ext) {
-  read_mixcel(test_sheet(paste0("headers.", ext)), sheet = sheet, ...)
+  read_values(test_sheet(paste0("headers.", ext)), sheet = sheet, ...)
 }
 
 # names of a tibble with data frame columns, as "a{b, c}, d"
