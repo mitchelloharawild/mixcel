@@ -6,16 +6,24 @@ read_styled <- function(ext = "xlsx", ...) {
   read_mixcel(test_sheet(paste0("styles.", ext)), .name_repair = "unique_quiet", ...)
 }
 
-test_that("every column is a mixcel labelled by value type and styling", {
+test_that("column types are the value type, marked ~ if styled", {
   df <- read_styled()
   expect_true(all(vapply(df, is_mixcel, logical(1))))
   expect_identical(
-    vapply(df, vctrs::vec_ptype_abbr, character(1), USE.NAMES = FALSE),
-    c("chr(sty)", "dbl(sty)", "mix(sty)")
+    vapply(df, pillar::type_sum, character(1), USE.NAMES = FALSE),
+    c("chr~", "dbl~", "vecvec~")
   )
-  expect_identical(vctrs::vec_ptype_full(df$name), "mixcel<chr, styled>")
-  expect_identical(vctrs::vec_ptype_abbr(mixcel(42)), "dbl(unsty)")
-  expect_identical(vctrs::vec_ptype_abbr(mixcel(NA)), "lgl(unsty)")
+  expect_identical(
+    vapply(df, vctrs::vec_ptype_abbr, character(1), USE.NAMES = FALSE),
+    c("chr~", "dbl~", "vecvec~")
+  )
+  expect_identical(vctrs::vec_ptype_full(df$name), "mixcel<chr~>")
+  expect_identical(pillar::type_sum(mixcel(42)), "dbl")
+  expect_identical(pillar::type_sum(mixcel(NA)), "lgl")
+  expect_identical(pillar::type_sum(mixcel(xl_error("#N/A"))), "xl_err")
+  # the header shows the column types
+  out <- utils::capture.output(print(df))
+  expect_match(out[[3]], "<chr~>", fixed = TRUE)
 })
 
 test_that("cell_value() and cell_style() take a column apart", {
@@ -89,7 +97,7 @@ test_that("styles compare on their properties, whatever their table", {
 
 test_that("cells without formatting have missing styles", {
   x <- c(read_styled()$name, mixcel(42), NA)
-  expect_identical(vctrs::vec_ptype_abbr(x), "mix(sty)")
+  expect_identical(pillar::type_sum(x), "vecvec~")
   expect_length(x, 6)
   expect_identical(format(cell_style(x))[5:6], c(NA_character_, NA_character_))
   expect_true(all(is.na(style_table(x)[5:6, ])))
@@ -137,5 +145,5 @@ test_that("zero-row and empty reads give empty columns", {
 
 test_that("files without a styles part give unstyled cells", {
   df <- read_mixcel(test_sheet("no-styles-or-sharedStrings-parts.xlsx"))
-  expect_true(all(grepl("(unsty)", vapply(df, vctrs::vec_ptype_abbr, character(1)), fixed = TRUE)))
+  expect_false(any(grepl("~", vapply(df, pillar::type_sum, character(1)), fixed = TRUE)))
 })

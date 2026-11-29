@@ -86,9 +86,10 @@ Ops.mixcel_cell <- function(e1, e2) {
 #' column as a `mixcel` vector. `mixcel()` makes one from a vector of values
 #' of one type; combine them with [c()] to mix types.
 #'
-#' In a tibble, the column type shows the type of the values and whether they
-#' are styled: `<chr(sty)>` for styled text, `<dbl(unsty)>` for numbers
-#' without formatting, `<mix(sty)>` for a column of mixed types.
+#' In a tibble, the column type is the type of the values, as for the plain
+#' vector of [cell_value()], marked with `~` if the cells are styled:
+#' `<chr~>` for styled text, `<dbl>` for numbers without formatting,
+#' `<vecvec~>` for a styled column of mixed types.
 #'
 #' `class_mixcel` is the S7 class, a subclass of [vecvec::class_vecvec].
 #'
@@ -182,28 +183,26 @@ check_mixcel <- function(x, arg = rlang::caller_arg(x), call = rlang::caller_env
 
 # Labels -----------------------------------------------------------------------
 
-# "chr(sty)": the type of the values (blank cells aside; "mix" if they have
-# several) and whether any cell has a style.
-mixcel_label <- function(x) {
-  parts <- x@x
-  values <- lapply(parts, cell_part_value)
-  values <- values[!vapply(values, is_bare_missing, logical(1L))]
-  types <- unique(vapply(values, vctrs::vec_ptype_abbr, character(1L)))
-  type <- if (length(types) == 0L) "lgl" else if (length(types) == 1L) types else "mix"
-  styled <- any(vapply(parts, function(p) any(!is.na(cell_part_style(p))), logical(1L)))
-  c(type = type, styled = if (styled) "sty" else "unsty")
+# Does any cell have a style?
+mixcel_is_styled <- function(x) {
+  any(vapply(x@x, function(p) any(!is.na(cell_part_style(p))), logical(1L)))
+}
+
+# The column type in a tibble is the type of the values (as pillar shows
+# them), marked with "~" if any cell is styled: `<chr~>`, `<dbl>`.
+#' @exportS3Method pillar::type_sum "mixcel::mixcel"
+`type_sum.mixcel::mixcel` <- function(x, ...) {
+  paste0(pillar::type_sum(cell_value(x), ...), if (mixcel_is_styled(x)) "~")
 }
 
 #' @exportS3Method vctrs::vec_ptype_abbr "mixcel::mixcel"
 `vec_ptype_abbr.mixcel::mixcel` <- function(x, ...) {
-  lab <- mixcel_label(x)
-  paste0(lab[["type"]], "(", lab[["styled"]], ")")
+  paste0(vctrs::vec_ptype_abbr(cell_value(x)), if (mixcel_is_styled(x)) "~")
 }
 
 #' @exportS3Method vctrs::vec_ptype_full "mixcel::mixcel"
 `vec_ptype_full.mixcel::mixcel` <- function(x, ...) {
-  lab <- mixcel_label(x)
-  paste0("mixcel<", lab[["type"]], ", ", if (lab[["styled"]] == "sty") "styled" else "unstyled", ">")
+  paste0("mixcel<", vctrs::vec_ptype_abbr(cell_value(x)), if (mixcel_is_styled(x)) "~", ">")
 }
 
 # vctrs ------------------------------------------------------------------------

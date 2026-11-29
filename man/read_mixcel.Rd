@@ -137,8 +137,9 @@ as \verb{#N/A}). Blank cells have no value but keep their style.
 \item Styles are \link{stylish} vectors: the font, number format, fill, borders,
 alignment and protection of each cell. Get them with \code{\link[=cell_style]{cell_style()}},
 \code{\link[=style_table]{style_table()}} or accessors such as \code{\link[=font_bold]{font_bold()}}.
-\item The column type shows the type of the values and whether they are
-styled, e.g. \verb{<chr(sty)>}, or \verb{<mix(sty)>} for a column of mixed types.
+\item The column type is the type of the values, marked with \code{~} if the
+cells are styled, e.g. \verb{<chr~>}, or \verb{<vecvec~>} for a column of mixed
+types.
 }
 
 \code{\link[=cell_value]{cell_value()}} drops the styles: a column whose non-blank cells all have

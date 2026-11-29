@@ -19,8 +19,9 @@
 #' * Styles are [stylish] vectors: the font, number format, fill, borders,
 #'   alignment and protection of each cell. Get them with [cell_style()],
 #'   [style_table()] or accessors such as [font_bold()].
-#' * The column type shows the type of the values and whether they are
-#'   styled, e.g. `<chr(sty)>`, or `<mix(sty)>` for a column of mixed types.
+#' * The column type is the type of the values, marked with `~` if the
+#'   cells are styled, e.g. `<chr~>`, or `<vecvec~>` for a column of mixed
+#'   types.
 #'
 #' [cell_value()] drops the styles: a column whose non-blank cells all have
 #' one type becomes a plain vector of that type (blank cells are `NA`), a
