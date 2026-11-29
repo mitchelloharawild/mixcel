@@ -15,6 +15,7 @@
 #include "libxls/xlstypes.h"
 
 #include "CellType.h"
+#include "StringSet.h"
 #include "utils.h"
 
 // Key reference for understanding the structure of the xls format is
@@ -98,7 +99,11 @@ public:
     //   boolean or boolean formula whose value (TRUE or FALSE) matches na
     //   number or numeric formula whose double value (d) matches na
     //   explicit blank cell
-    //   formula in error (except #NULL!) or static error (#N/A)
+    //   error whose error string (e.g. "#N/A") matches na
+    //
+    // CELL_ERROR (mixcel; readxl maps these to CELL_BLANK)
+    //   formula in error (except #NULL!, see below) or static error (#N/A)
+    //   d holds the BErr code, mapped to ERROR.TYPE() codes (CellType.h)
     //   examples:
     //   static: id = 517, str = "error", d = 42, l = 0, xf = 15
     //   formula: id = 6, str = "error", d = 29, l = 65535, xf = 15
@@ -133,6 +138,10 @@ public:
       return;
     }
 
+    // mixcel: unlike readxl, errors are CELL_ERROR (not CELL_BLANK). `na`
+    // matches still become CELL_BLANK, but `na` is empty unless the user
+    // passes it, so by default every value is kept as stored.
+
     CellType ct;
     switch(cell_->id) {
     case XLS_RECORD_LABELSST:
@@ -158,6 +167,11 @@ public:
         break;
       } else { // formula evaluates to Boolean, string, or error
 
+        if (cell_->str == NULL) {
+          ct = CELL_BLANK;
+          break;
+        }
+
         // Boolean
         if (strncmp((char *) cell_->str, "bool", 4) == 0) {
           if ( (cell_->d == 0 && na.contains("FALSE")) ||
@@ -182,7 +196,7 @@ public:
         //  0x2A #N/A
         //  0x2B #GETTING_DATA
         if (strncmp((char *) cell_->str, "error", 5) == 0 && cell_->d > 0) {
-          ct = CELL_BLANK;
+          ct = na.contains(asErrorString()) ? CELL_BLANK : CELL_ERROR;
           break;
         }
 
@@ -211,7 +225,7 @@ public:
       break;
 
     case XLS_RECORD_BOOLERR:
-      if (strncmp((char *) cell_->str, "bool", 4) == 0) {
+      if (cell_->str != NULL && strncmp((char *) cell_->str, "bool", 4) == 0) {
         if ( (cell_->d == 0 && na.contains("FALSE")) ||
              (cell_->d == 1 && na.contains("TRUE")) ) {
           ct = CELL_BLANK;
@@ -219,18 +233,40 @@ public:
           ct = CELL_LOGICAL;
         }
       } else {
-        // must be an error
-        ct = CELL_BLANK;
+        // must be an error; d holds the BErr code (0x00 is #NULL!)
+        ct = na.contains(asErrorString()) ? CELL_BLANK : CELL_ERROR;
       }
       break;
 
     default:
-      cpp11::warning("Unrecognized cell type at %s: '%s'",
-                    cellPosition(row(), col()).c_str(), cell_->id);
+      cpp11::warning("Unrecognized cell type at %s: '%d'",
+                    cellPosition(row(), col()).c_str(), (int) cell_->id);
     ct = CELL_UNKNOWN;
     }
 
     type_ = ct;
+  }
+
+  // mixcel: was the cell's value computed by a formula?
+  bool isFormula() const {
+    return cell_ != NULL && (cell_->id == XLS_RECORD_FORMULA ||
+                             cell_->id == XLS_RECORD_FORMULA_ALT);
+  }
+
+  // mixcel: 0-based index of the cell's XF record, or -1 if the cell has no
+  // record (a shim inserted to fill out a `range`).
+  int style() const {
+    return cell_ == NULL ? -1 : (int) cell_->xf;
+  }
+
+  // mixcel: ERROR.TYPE() code of an error cell (see CellType.h)
+  int asErrorCode() const {
+    if (cell_ == NULL) return NA_INTEGER;
+    return xlErrorCodeFromXls((int) cell_->d);
+  }
+
+  std::string asErrorString() const {
+    return xlErrorString(asErrorCode());
   }
 
   std::string asStdString(const bool trimWs,
@@ -270,9 +306,12 @@ public:
       return trimWs ? trim(out_string) : out_string;
     }
 
+    case CELL_ERROR:
+      return asErrorString();
+
     default:
-      cpp11::warning("Unrecognized cell type at %s: '%s'",
-                    cellPosition(row(), col()).c_str(), cell_->id);
+      cpp11::warning("Unrecognized cell type at %s: '%d'",
+                    cellPosition(row(), col()).c_str(), (int) cell_->id);
       return "";
     }
   }
@@ -291,6 +330,7 @@ public:
     case CELL_BLANK:
     case CELL_DATE:
     case CELL_TEXT:
+    case CELL_ERROR:
       return NA_LOGICAL;
 
     case CELL_LOGICAL:
@@ -298,8 +338,8 @@ public:
       return cell_->d != 0;
 
     default:
-      cpp11::warning("Unrecognized cell type at %s: '%s'",
-                    cellPosition(row(), col()).c_str(), cell_->id);
+      cpp11::warning("Unrecognized cell type at %s: '%d'",
+                    cellPosition(row(), col()).c_str(), (int) cell_->id);
     return NA_LOGICAL;
     }
   }
@@ -310,6 +350,7 @@ public:
     case CELL_UNKNOWN:
     case CELL_BLANK:
     case CELL_TEXT:
+    case CELL_ERROR:
       return NA_REAL;
 
     case CELL_LOGICAL:
@@ -318,8 +359,8 @@ public:
       return cell_->d;
 
     default:
-      cpp11::warning("Unrecognized cell type at %s: '%s'",
-                    cellPosition(row(), col()).c_str(), cell_->id);
+      cpp11::warning("Unrecognized cell type at %s: '%d'",
+                    cellPosition(row(), col()).c_str(), (int) cell_->id);
     return NA_REAL;
     }
   }
@@ -331,6 +372,7 @@ public:
     case CELL_BLANK:
     case CELL_LOGICAL:
     case CELL_TEXT:
+    case CELL_ERROR:
       return NA_REAL;
 
     case CELL_DATE:
@@ -338,8 +380,8 @@ public:
       return POSIXctFromSerial(cell_->d, is1904);
 
     default:
-      cpp11::warning("Unrecognized cell type at %s: '%s'",
-                    cellPosition(row(), col()).c_str(), cell_->id);
+      cpp11::warning("Unrecognized cell type at %s: '%d'",
+                    cellPosition(row(), col()).c_str(), (int) cell_->id);
     return NA_REAL;
     }
   }

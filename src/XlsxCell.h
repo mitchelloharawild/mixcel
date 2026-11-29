@@ -6,6 +6,7 @@
 #include "rapidxml/rapidxml.h"
 
 #include "CellType.h"
+#include "StringSet.h"
 #include "XlsxString.h"
 #include "utils.h"
 
@@ -55,6 +56,33 @@ public:
     return type_;
   }
 
+  // mixcel: does the cell hold a formula (an <f> child)?
+  bool isFormula() const {
+    return cell_ != NULL && cell_->first_node("f") != NULL;
+  }
+
+  // mixcel: 0-based index into styles.xml <cellXfs> (the `s` attribute,
+  // which defaults to 0), or -1 if the cell has no <c> node (a shim inserted
+  // to fill out a `range`).
+  int style() const {
+    if (cell_ == NULL) return -1;
+    rapidxml::xml_attribute<>* s = cell_->first_attribute("s");
+    return (s == NULL) ? 0 : atoi(s->value());
+  }
+
+  // mixcel: ERROR.TYPE() code of an error cell (see CellType.h)
+  int asErrorCode() const {
+    if (cell_ == NULL) return NA_INTEGER;
+    rapidxml::xml_node<>* v = cell_->first_node("v");
+    if (v == NULL) return NA_INTEGER;
+    int code = xlErrorCodeFromString(v->value());
+    if (code == NA_INTEGER) {
+      cpp11::warning("Unrecognized error value at %s: '%s'",
+                     cellPosition(row(), col()).c_str(), v->value());
+    }
+    return code;
+  }
+
   void inferType(const StringSet& na,
                  const bool trimWs,
                  const std::set<int>& dateFormats,
@@ -86,9 +114,11 @@ public:
     // CELL_BLANK
     //   inlineStr cell and (string is na or string can't be found)
     //   cell has no v node and is not an inlineStr cell
-    //   v->value() is na
-    //   error cell
+    //   v->value() is na (including an error string, e.g. "#N/A")
     //   shared string cell and string is na
+    //
+    // CELL_ERROR (mixcel; readxl maps these to CELL_BLANK)
+    //   error cell
     //
     // CELL_LOGICAL
     //   Boolean cell and its value (TRUE or FALSE) is not in na
@@ -130,8 +160,11 @@ public:
 
     // s (Shared String)          Cell containing a shared string.
     if (t != NULL && strncmp(t->value(), "s", 5) == 0) {
-      int id = atoi(v->value());
-      const std::string& string = stringTable.at(id);
+      if (v == NULL) {
+        type_ = CELL_BLANK;
+        return;
+      }
+      std::string string = stringFromTable(v->value(), stringTable);
       type_ = na.contains(string, trimWs) ? CELL_BLANK : CELL_TEXT;
       return;
     }
@@ -169,8 +202,9 @@ public:
     }
 
     // e (Error)                  Cell containing an error.
+    // mixcel: readxl maps errors to CELL_BLANK; the error string is in <v>
     if (strncmp(t->value(), "e", 5) == 0) {
-      type_ = CELL_BLANK;
+      type_ = CELL_ERROR;
       return;
     }
 
@@ -233,6 +267,9 @@ public:
       return trimWs ? trim(out_string) : out_string;
     }
 
+    case CELL_ERROR:
+      return std::string(v->value());
+
     default:
       cpp11::warning("Unrecognized cell type at %s", cellPosition(row(), col()).c_str());
       return "";
@@ -253,6 +290,7 @@ public:
     case CELL_BLANK:
     case CELL_DATE:
     case CELL_TEXT:
+    case CELL_ERROR:
       return NA_LOGICAL;
 
     case CELL_LOGICAL:
@@ -274,6 +312,7 @@ public:
     case CELL_UNKNOWN:
     case CELL_BLANK:
     case CELL_TEXT:
+    case CELL_ERROR:
       return NA_REAL;
 
     case CELL_LOGICAL:
@@ -297,6 +336,7 @@ public:
     case CELL_BLANK:
     case CELL_LOGICAL:
     case CELL_TEXT:
+    case CELL_ERROR:
       return NA_REAL;
 
     case CELL_DATE:

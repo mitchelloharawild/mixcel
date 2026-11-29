@@ -4,6 +4,8 @@
 // mixcel keeps only the cell types and the date-format detection from
 // readxl's ColSpec.h. Column typing (ColType, guessing and coercion) is not
 // used: every cell keeps its own type.
+//
+// mixcel adds CELL_ERROR and a shared encoding of error values.
 
 #pragma once
 
@@ -11,13 +13,16 @@
 #include <string>
 #include <vector>
 
+#include <R_ext/Arith.h> // NA_INTEGER
+
 enum CellType {
   CELL_UNKNOWN,
   CELL_BLANK,
   CELL_LOGICAL,
   CELL_DATE,
   CELL_NUMERIC,
-  CELL_TEXT
+  CELL_TEXT,
+  CELL_ERROR    // mixcel: error cells (#N/A, #DIV/0!, ...) keep their code
 };
 
 inline std::string cellTypeDesc(CellType type) {
@@ -28,6 +33,7 @@ inline std::string cellTypeDesc(CellType type) {
   case CELL_DATE:     return "date";
   case CELL_NUMERIC:  return "numeric";
   case CELL_TEXT:     return "text";
+  case CELL_ERROR:    return "error";
   }
   return "???";
 }
@@ -113,3 +119,48 @@ inline bool isDateFormat(std::string x) {
 }
 #undef CMPLC
 #undef CASEI
+
+// Error values ---------------------------------------------------------------
+//
+// mixcel encodes errors with the numbers returned by Excel's ERROR.TYPE()
+// function, so xls and xlsx share one encoding:
+//   1 #NULL!   2 #DIV/0!   3 #VALUE!   4 #REF!   5 #NAME?   6 #NUM!   7 #N/A
+//   8 #GETTING_DATA   9 #SPILL!   10 #CONNECT!   11 #BLOCKED!   12 #UNKNOWN!
+//   13 #FIELD!   14 #CALC!
+// Unrecognised errors are NA_INTEGER.
+
+static const char* const xlErrorStrings[] = {
+  "#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A",
+  "#GETTING_DATA", "#SPILL!", "#CONNECT!", "#BLOCKED!", "#UNKNOWN!",
+  "#FIELD!", "#CALC!"
+};
+static const int xlErrorCount = 14;
+
+// error string as stored in xlsx (<c t="e"><v>#N/A</v></c>) --> code
+inline int xlErrorCodeFromString(const std::string& x) {
+  for (int i = 0; i < xlErrorCount; ++i) {
+    if (x == xlErrorStrings[i]) return i + 1;
+  }
+  return NA_INTEGER;
+}
+
+// code --> error string ("" if unknown)
+inline std::string xlErrorString(int code) {
+  if (code == NA_INTEGER || code < 1 || code > xlErrorCount) return "";
+  return xlErrorStrings[code - 1];
+}
+
+// xls BErr byte ([MS-XLS] 2.5.10 BErr) --> code
+inline int xlErrorCodeFromXls(int berr) {
+  switch(berr) {
+  case 0x00: return 1;
+  case 0x07: return 2;
+  case 0x0F: return 3;
+  case 0x17: return 4;
+  case 0x1D: return 5;
+  case 0x24: return 6;
+  case 0x2A: return 7;
+  case 0x2B: return 8;
+  }
+  return NA_INTEGER;
+}
