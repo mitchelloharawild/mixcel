@@ -46,3 +46,10 @@ and list it here.
   and leaves `l = 0xFFFF`, the same as for a string result, so readxl's
   `strncmp(str, "bool", 4)` misread string results such as `"bool"` or
   `"boolean"` as `FALSE`. `XlsCell::inferType()` uses the marker.
+* `xlsstruct.h`, `xlsWorkSheet`: new fields `WORD defrowheight`,
+  `WORD defrowflags` and `BYTE has_defrowheight` at the end of the struct.
+  `xls.c`, `xls_parseWorkSheet()`, `XLS_RECORD_DEFAULTROWHEIGHT` case: store
+  the record's flags and height (twips). Upstream only prints it in debug
+  mode. mixcel uses it for the height (and default hidden state) of rows that
+  have no ROW record (`XlsCellSet::meta()`). The sheet is `calloc`-ed, so
+  `has_defrowheight` is 0 without the record.

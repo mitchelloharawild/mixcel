@@ -528,6 +528,14 @@ typedef struct xlsWorkSheet
     st_row		rows;
     xlsWorkBook *workbook;
     st_colinfo	colinfo;
+    /* --- mixcel --- */
+    /* DEFAULTROWHEIGHT record ([MS-XLS] 2.4.87): the height (twips) and
+     * flags (bit 1 = fDyZero, rows hidden by default) of rows that have no
+     * ROW record. has_defrowheight is 0 if the record is missing. */
+    WORD        defrowheight;
+    WORD        defrowflags;
+    BYTE        has_defrowheight;
+    /* --- end mixcel --- */
 }
 xlsWorkSheet;
 

@@ -15,6 +15,7 @@
 #include "libxls/xlsstruct.h"
 
 #include "CellLimits.h"
+#include "SheetMeta.h"
 #include "Spinner.h"
 #include "XlsCell.h"
 #include "XlsWorkBook.h"
@@ -130,6 +131,66 @@ public:
       }
     }
     return -1;
+  }
+
+  // mixcel: merges, hidden rows/columns, widths and heights for the area
+  // (see SheetMeta.h for units)
+  // * merges: libxls keeps only the spans, on each merge's top-left cell
+  //   (MERGEDCELLS ranges are checked to lie inside the cell table);
+  // * columns: COLINFO coldx is in 1/256 of a character; flags bit 0 is
+  //   fHidden and bit 1 fUserSet. Other columns get the DEFCOLWIDTH default
+  //   (libxls stores cchDefColWidth * 256), 8 if there is none;
+  // * rows: ROW miyRw is in twips; flags 0x20 is fDyZero (hidden) and 0x40
+  //   fUnsynced (height set by hand). A row with no ROW record (height 0)
+  //   gets the DEFAULTROWHEIGHT record (patched libxls), else 255 twips.
+  SheetMeta meta(const SheetArea& area) const {
+    SheetMeta out;
+    if (area.empty()) return out;
+
+    if (pWS_->rows.row != NULL) {
+      for (int i = 0; i <= pWS_->rows.lastrow; ++i) {
+        const xls::xlsRow& row = pWS_->rows.row[i];
+        for (int j = 0; j < (int) row.cells.count; ++j) {
+          const xls::xlsCell& cell = row.cells.cell[j];
+          if (cell.colspan > 0 || cell.rowspan > 0) {
+            int rs = cell.rowspan > 0 ? cell.rowspan : 1;
+            int cs = cell.colspan > 0 ? cell.colspan : 1;
+            out.addMerge(i, j, i + rs - 1, j + cs - 1, area);
+          }
+        }
+      }
+    }
+
+    int cch = pWS_->defcolwidth / 256;
+    double defColWidth = defaultColWidth(cch > 0 ? cch : 8);
+    for (int j = area.firstCol; j <= area.lastCol; ++j) {
+      bool found = false;
+      for (int k = 0; k < (int) pWS_->colinfo.count; ++k) {
+        const xls::st_colinfo::st_colinfo_data& col = pWS_->colinfo.col[k];
+        if (j >= col.first && j <= col.last) {
+          out.addCol(j, col.width / 256.0, (col.flags & 0x02) != 0,
+                     (col.flags & 0x01) != 0);
+          found = true;
+          break;
+        }
+      }
+      if (!found) out.addCol(j, defColWidth, false, false);
+    }
+
+    double defRowHeight = pWS_->has_defrowheight ?
+      pWS_->defrowheight / 20.0 : 12.75;
+    bool defHidden = pWS_->has_defrowheight && (pWS_->defrowflags & 0x02);
+    for (int i = area.firstRow; i <= area.lastRow; ++i) {
+      if (pWS_->rows.row != NULL && i <= pWS_->rows.lastrow &&
+          pWS_->rows.row[i].height != 0) {
+        const xls::xlsRow& row = pWS_->rows.row[i];
+        out.addRow(i, (row.height & 0x7FFF) / 20.0, (row.flags & 0x40) != 0,
+                   (row.flags & 0x20) != 0);
+      } else {
+        out.addRow(i, defRowHeight, false, defHidden);
+      }
+    }
+    return out;
   }
 
 private:

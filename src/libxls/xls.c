@@ -1395,6 +1395,11 @@ xls_error_t xls_parseWorkSheet(xlsWorkSheet* pWS)
                 goto cleanup;
             }
 			if(xls_debug > 10) printf("DEFAULT ROW Height: 0x%x %d\n", ((WORD *)buf)[0], ((WORD *)buf)[1]);
+            /* --- mixcel --- */
+            pWS->defrowflags = buf[0] + (buf[1] << 8);
+            pWS->defrowheight = buf[2] + (buf[3] << 8);
+            pWS->has_defrowheight = 1;
+            /* --- end mixcel --- */
 			break;
 		case XLS_RECORD_DBCELL:
 			if(xls_debug > 10) {

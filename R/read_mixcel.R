@@ -216,8 +216,30 @@ read_mixcel_ <- function(
 #' * `styles`: the style table (see `style_table_schema()` in R/styles.R),
 #'   only the rows used by the cells read, in order of their original index.
 #' * `comments`: `NULL` for now.
-#' * `sheet`: `list(name, header_row, rows, cols)` with sheet-absolute
-#'   (1-based) row and column numbers of the area read.
+#' * `sheet`: a list describing the sheet and the area read. All row and
+#'   column numbers are sheet-absolute and 1-based. "The area" is
+#'   `header_row` (if any) plus `rows`, by `cols`; metadata is returned only
+#'   where it meets the area.
+#'   * `name`: the sheet name;
+#'   * `header_row`: the row the column names came from (`NA` if none);
+#'   * `rows`, `cols`: integer, the data rows and the columns read;
+#'   * `merges`: tibble `first_row, first_col, last_row, last_col`, one row
+#'     per merged range that overlaps the area (the range is given whole,
+#'     even where it extends beyond the area);
+#'   * `hidden_rows`, `hidden_cols`: integer, the hidden rows and columns of
+#'     the area;
+#'   * `col_widths`: tibble `col, width, custom`, one row per column of the
+#'     area. `width` is in Excel character widths, padding included (xlsx
+#'     `<col width>`, xls COLINFO / 256), so 9.140625 is Excel's default
+#'     64-pixel column. Columns with no width of their own get the sheet
+#'     default (xlsx `defaultColWidth`, else computed from `baseColWidth`;
+#'     xls DEFCOLWIDTH), computed with a 7-pixel maximum digit width.
+#'     `custom` is `TRUE` if the width was set by hand (xlsx `customWidth`,
+#'     xls `fUserSet`);
+#'   * `row_heights`: tibble `row, height, custom`, one row per row of the
+#'     area, `height` in points (xlsx `<row ht>`, xls ROW twips / 20; else the
+#'     sheet default). `custom` is `TRUE` if the height was set by hand (xlsx
+#'     `customHeight`, xls `fUnsynced`).
 #'
 #' @inheritParams read_mixcel
 #' @param format `"xls"` or `"xlsx"`.
@@ -268,7 +290,19 @@ read_mixcel_raw_ <- function(
     trim_ws = trim_ws,
     progress = progress
   )
-  finalise_styles(raw)
+  finalise_metadata(finalise_styles(raw))
+}
+
+# The reader returns its metadata tables as plain lists of columns; make
+# them tibbles (zero rows when empty, with the same columns).
+finalise_metadata <- function(raw) {
+  as_tbl <- function(x) tibble::new_tibble(x, nrow = vctrs::vec_size_common(!!!unname(x)))
+  sheet <- raw$sheet
+  for (nm in c("merges", "col_widths", "row_heights")) {
+    sheet[[nm]] <- as_tbl(sheet[[nm]])
+  }
+  raw$sheet <- sheet
+  raw
 }
 
 # Building the tibble ----------------------------------------------------------

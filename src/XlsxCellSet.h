@@ -16,6 +16,7 @@
 
 #include "CellLimits.h"
 #include "CellType.h"
+#include "SheetMeta.h"
 #include "Spinner.h"
 #include "XlsxCell.h"
 #include "XlsxWorkBook.h"
@@ -41,6 +42,8 @@ class XlsxCellSet {
   rapidxml::xml_document<> sheetXml_;
   std::string preciousXmlSourceText_;
   rapidxml::xml_node<>* sheetData_;
+  // mixcel: the <worksheet> node, for metadata outside <sheetData>
+  rapidxml::xml_node<>* rootNode_;
 
   // common to xls[x]
   std::string sheetName_;
@@ -76,6 +79,7 @@ public:
 
     rapidxml::xml_node<>* rootNode;
     rootNode = sheetXml_.first_node("worksheet");
+    rootNode_ = rootNode;
     if (!rootNode) {
       cpp11::stop("Sheet '%s' (position %d): Invalid sheet xml (no <worksheet>)",
                   sheetName_.c_str(), sheet_i + 1);
@@ -131,6 +135,104 @@ public:
       }
     }
     return -1;
+  }
+
+  // mixcel: merges, hidden rows/columns, widths and heights for the area
+  // (see SheetMeta.h for units)
+  SheetMeta meta(const SheetArea& area) const {
+    SheetMeta out;
+    if (area.empty()) return out;
+
+    // 18.3.1.81 sheetFormatPr
+    double baseColWidth = 8, defColWidth = -1, defRowHeight = 15;
+    bool zeroHeight = false;
+    rapidxml::xml_node<>* fmt = rootNode_->first_node("sheetFormatPr");
+    if (fmt != NULL) {
+      rapidxml::xml_attribute<>* a;
+      if ((a = fmt->first_attribute("baseColWidth"))) baseColWidth = atof(a->value());
+      if ((a = fmt->first_attribute("defaultColWidth"))) defColWidth = atof(a->value());
+      if ((a = fmt->first_attribute("defaultRowHeight"))) defRowHeight = atof(a->value());
+      if ((a = fmt->first_attribute("zeroHeight"))) zeroHeight = xmlBool(a->value());
+    }
+    if (defColWidth < 0) defColWidth = defaultColWidth(baseColWidth);
+
+    // 18.3.1.55 mergeCells
+    for (rapidxml::xml_node<>* mcs = rootNode_->first_node("mergeCells"); mcs;
+         mcs = mcs->next_sibling("mergeCells")) {
+      for (rapidxml::xml_node<>* mc = mcs->first_node("mergeCell"); mc;
+           mc = mc->next_sibling("mergeCell")) {
+        rapidxml::xml_attribute<>* ref = mc->first_attribute("ref");
+        if (ref == NULL) continue;
+        std::string r = ref->value();
+        size_t colon = r.find(':');
+        std::pair<int, int> ul = parseRef(r.substr(0, colon).c_str());
+        std::pair<int, int> lr = (colon == std::string::npos) ? ul :
+          parseRef(r.substr(colon + 1).c_str());
+        out.addMerge(ul.first, ul.second, lr.first, lr.second, area);
+      }
+    }
+
+    // 18.3.1.13 col: 1-based min/max
+    struct ColInfo { int min, max; double width; bool custom, hidden; };
+    std::vector<ColInfo> cols;
+    for (rapidxml::xml_node<>* cs = rootNode_->first_node("cols"); cs;
+         cs = cs->next_sibling("cols")) {
+      for (rapidxml::xml_node<>* col = cs->first_node("col"); col;
+           col = col->next_sibling("col")) {
+        rapidxml::xml_attribute<>* min = col->first_attribute("min");
+        rapidxml::xml_attribute<>* max = col->first_attribute("max");
+        if (min == NULL || max == NULL) continue;
+        rapidxml::xml_attribute<>* w = col->first_attribute("width");
+        rapidxml::xml_attribute<>* cw = col->first_attribute("customWidth");
+        rapidxml::xml_attribute<>* h = col->first_attribute("hidden");
+        ColInfo ci = {atoi(min->value()) - 1, atoi(max->value()) - 1,
+                      w ? atof(w->value()) : defColWidth,
+                      cw ? xmlBool(cw->value()) : false,
+                      h ? xmlBool(h->value()) : false};
+        cols.push_back(ci);
+      }
+    }
+    for (int j = area.firstCol; j <= area.lastCol; ++j) {
+      bool found = false;
+      for (size_t k = 0; k < cols.size(); ++k) {
+        if (j >= cols[k].min && j <= cols[k].max) {
+          out.addCol(j, cols[k].width, cols[k].custom, cols[k].hidden);
+          found = true;
+          break;
+        }
+      }
+      if (!found) out.addCol(j, defColWidth, false, false);
+    }
+
+    // 18.3.1.73 row
+    struct RowInfo { double height; bool custom, hidden; };
+    std::map<int, RowInfo> rows;
+    int i = 0;
+    for (rapidxml::xml_node<>* row = sheetData_->first_node("row");
+         row; row = row->next_sibling("row")) {
+      rapidxml::xml_attribute<>* ref = row->first_attribute("r");
+      if (ref) i = std::atoi(ref->value()) - 1;
+      if (i > area.lastRow) break;
+      if (i >= area.firstRow) {
+        rapidxml::xml_attribute<>* ht = row->first_attribute("ht");
+        rapidxml::xml_attribute<>* ch = row->first_attribute("customHeight");
+        rapidxml::xml_attribute<>* h = row->first_attribute("hidden");
+        RowInfo ri = {ht ? atof(ht->value()) : defRowHeight,
+                      ch ? xmlBool(ch->value()) : false,
+                      h ? xmlBool(h->value()) : false};
+        rows[i] = ri;
+      }
+      i++;
+    }
+    for (int r = area.firstRow; r <= area.lastRow; ++r) {
+      std::map<int, RowInfo>::const_iterator it = rows.find(r);
+      if (it != rows.end()) {
+        out.addRow(r, it->second.height, it->second.custom, it->second.hidden);
+      } else {
+        out.addRow(r, defRowHeight, false, zeroHeight);
+      }
+    }
+    return out;
   }
 
 private:

@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstring>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #include "cpp11/protect.hpp"
 
@@ -199,3 +201,37 @@ inline std::string removeLeadingSlashes(const std::string& s) {
   }
   return s.substr(start);
 }
+
+// mixcel: resolve a relationship Target against the directory of the part
+// that owns the relationship (OPC part names: "/" is the package root,
+// "." and ".." are resolved). Returns the zip path, without leading "/".
+inline std::string resolvePartPath(const std::string& baseDir,
+                                   const std::string& target) {
+  std::string full = (!target.empty() && target[0] == '/') ?
+    target : baseDir + "/" + target;
+  std::vector<std::string> parts;
+  size_t start = 0;
+  while (start <= full.size()) {
+    size_t end = full.find('/', start);
+    if (end == std::string::npos) end = full.size();
+    std::string seg = full.substr(start, end - start);
+    if (seg == "..") {
+      if (!parts.empty()) parts.pop_back();
+    } else if (!seg.empty() && seg != ".") {
+      parts.push_back(seg);
+    }
+    start = end + 1;
+  }
+  std::string out;
+  for (size_t k = 0; k < parts.size(); ++k) {
+    if (k > 0) out += "/";
+    out += parts[k];
+  }
+  return out;
+}
+
+// mixcel: an xsd:boolean attribute ("1"/"true"), false if absent
+inline bool xmlBool(const char* x) {
+  return x != NULL && (strcmp(x, "1") == 0 || strcmp(x, "true") == 0);
+}
+

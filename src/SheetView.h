@@ -21,6 +21,7 @@
 
 #include "CellLimits.h"
 #include "CellType.h"
+#include "SheetMeta.h"
 #include "StringSet.h"
 #include "XlsCell.h"
 #include "XlsCellSet.h"
@@ -241,7 +242,19 @@ public:
     return out;
   }
 
-  // Sheet-absolute (1-based) positions of the area that was read
+  // mixcel: the area read, header row included (0-based, see SheetMeta.h)
+  SheetArea metaArea() const {
+    SheetArea a = {-1, -1, -1, -1};
+    if (cs_.cells_.empty() || cs_.ncol() == 0) return a;
+    a.firstRow = cs_.cells_.begin()->row();
+    a.lastRow = cs_.lastRow();
+    a.firstCol = cs_.startCol();
+    a.lastCol = cs_.startCol() + cs_.ncol() - 1;
+    return a;
+  }
+
+  // Sheet-absolute (1-based) positions of the area that was read, and its
+  // metadata (SheetMeta)
   cpp11::list area(bool has_col_names) const {
     using namespace cpp11::literals;
     int p = cs_.ncol();
@@ -253,11 +266,17 @@ public:
     for (int i = 0; i < n; ++i) rows[i] = base + i + 1;
     for (int j = 0; j < p; ++j) cols[j] = cs_.startCol() + j + 1;
     int header_row = (has_col_names && first != NA_INTEGER) ? first + 1 : NA_INTEGER;
+    cpp11::list meta = cs_.meta(metaArea()).toList();
     return cpp11::writable::list({
       "name"_nm = sheetName(),
       "header_row"_nm = header_row,
       "rows"_nm = rows,
-      "cols"_nm = cols
+      "cols"_nm = cols,
+      "merges"_nm = meta["merges"],
+      "hidden_rows"_nm = meta["hidden_rows"],
+      "hidden_cols"_nm = meta["hidden_cols"],
+      "col_widths"_nm = meta["col_widths"],
+      "row_heights"_nm = meta["row_heights"]
     });
   }
 

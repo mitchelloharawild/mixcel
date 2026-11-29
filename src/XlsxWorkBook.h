@@ -243,6 +243,12 @@ public:
     return stringTable_;
   }
 
+  // mixcel: path of a workbook-level part by relationship type (the last
+  // part of its Type, e.g. "person"), or "" if there is none
+  std::string part(const std::string& type) const {
+    return rel_.part(type);
+  }
+
   // mixcel: one row per <cellXfs>/<xf>; row k is style index k (0-based)
   const StyleTable& styleTable() const {
     return styleTable_;
