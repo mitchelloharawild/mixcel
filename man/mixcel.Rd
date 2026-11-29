@@ -11,7 +11,8 @@ mixcel(value = logical(), style = NULL)
 is_mixcel(x)
 }
 \arguments{
-\item{value}{A vector of cell values of one type.}
+\item{value}{A vector of cell values, or a \link[vecvec:vecvec]{vecvec} of
+values of several types.}
 
 \item{style}{A \link{stylish} vector the same length as \code{value}, or \code{NULL} for
 cells without formatting.}
@@ -22,25 +23,40 @@ cells without formatting.}
 A \code{mixcel} vector.
 }
 \description{
-A \code{mixcel} vector holds spreadsheet cells: each element is a value of its
-own type (number, date-time, logical, text, \link{xl_error} or blank) together
-with its formatting, a \link{stylish} style. \code{\link[=read_mixcel]{read_mixcel()}} returns every
-column as a \code{mixcel} vector. \code{mixcel()} makes one from a vector of values
-of one type; combine them with \code{\link[=c]{c()}} to mix types.
+A \code{mixcel} vector holds spreadsheet cells: values, each of its own type
+(number, date-time, logical, text, \link{xl_error} or blank), with their
+formatting attached as a \link{stylish} vector. \code{\link[=read_mixcel]{read_mixcel()}} returns every
+column as a \code{mixcel} vector. \code{mixcel()} makes one from values and,
+optionally, styles; combine them with \code{\link[=c]{c()}} to mix types.
 }
 \details{
+The values are stored as an ordinary \link[vecvec:vecvec]{vecvec}, so a column
+of one type is stored as the plain vector of that type and base R
+functions work on it: \code{paste()}, \code{toupper()}, \code{nchar()}, \code{as.numeric()},
+\code{ifelse()}, ... Those that keep a vector's attributes, such as \code{toupper()},
+\code{substr()} and \code{gsub()}, keep the styles too; those that build a new
+vector, such as \code{paste()}, return a plain vector. Subsetting, \code{rep()},
+\code{c()}, sorting, \code{unique()}, arithmetic and dplyr verbs keep each cell's
+style with its value.
+
 In a tibble, the column type is the type of the values, as for the plain
 vector of \code{\link[=cell_value]{cell_value()}}, marked with \code{~} if the cells are styled:
 \verb{<chr~>} for styled text, \verb{<dbl>} for numbers without formatting,
 \verb{<vecvec~>} for a styled column of mixed types.
 
-\code{class_mixcel} is the S7 class, a subclass of \link[vecvec:class_vecvec]{vecvec::class_vecvec}.
+\code{class_mixcel} is the S7 class, a subclass of \link[vecvec:class_vecvec]{vecvec::class_vecvec} with
+a \code{style} property.
 }
 \examples{
 x <- c(mixcel(as.Date("2026-11-29")), mixcel("date"), mixcel(42))
 x
 tibble::tibble(x)
+
+# Base R sees the values of a single-type column
+df <- read_mixcel(mixcel_example("clippy.xlsx"))
+paste(df$name, "(from clippy.xlsx)")
 }
 \seealso{
-\code{\link[=cell_value]{cell_value()}} and \code{\link[=cell_style]{cell_style()}} to take a \code{mixcel} vector apart.
+\code{\link[=cell_value]{cell_value()}} and \code{\link[=cell_style]{cell_style()}} to take a \code{mixcel} vector
+apart, \code{\link[=add_style]{add_style()}} to style cells.
 }

@@ -37,6 +37,7 @@ BugReports: https://github.com/mitchelloharawild/mixcel/issues
 Imports:
     cellranger,
     cli,
+    grDevices,
     pillar,
     rlang,
     S7 (>= 0.2.2),
@@ -45,6 +46,7 @@ Imports:
     vctrs,
     vecvec (>= 2.0.0)
 Suggests: 
+    dplyr,
     testthat (>= 3.0.0),
     withr
 LinkingTo:

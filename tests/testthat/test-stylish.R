@@ -58,8 +58,9 @@ test_that("subsetting, rep() and row binding keep each cell's style", {
   x <- xlsx$name
   expect_identical(style_table(x[c(3, 1)]), style_table(x)[c(3, 1), ])
   expect_identical(style_table(rep(x[1], 3)), style_table(x)[c(1, 1, 1), ])
-  expect_identical(cell_value(x[[2]]), "b")
-  expect_identical(style_table(x[[2]]), style_table(x)[2, ])
+  # a single cell's value, as for a plain vector
+  expect_identical(x[[2]], "b")
+  expect_identical(style_table(x[2]), style_table(x)[2, ])
 
   both <- vctrs::vec_rbind(xlsx, xls)
   expect_identical(cell_value(both$name), rep(c("a", "b", "c", "d"), 2))
@@ -146,4 +147,63 @@ test_that("zero-row and empty reads give empty columns", {
 test_that("files without a styles part give unstyled cells", {
   df <- read_mixcel(test_sheet("no-styles-or-sharedStrings-parts.xlsx"))
   expect_false(any(grepl("~", vapply(df, pillar::type_sum, character(1)), fixed = TRUE)))
+})
+
+test_that("base R functions see the values of a styled column", {
+  x <- read_styled()$name
+  expect_true(is.character(x))
+  expect_identical(paste(x, "1"), c("a 1", "b 1", "c 1", "d 1"))
+  # functions that keep attributes keep the styles too
+  up <- toupper(x)
+  expect_true(is_mixcel(up))
+  expect_identical(cell_value(up), c("A", "B", "C", "D"))
+  expect_identical(style_table(up), style_table(x))
+  expect_identical(cell_value(gsub("a", "z", x)), c("z", "b", "c", "d"))
+  expect_identical(style_table(substr(x, 1, 1)), style_table(x))
+  expect_identical(nchar(x), rep(1L, 4))
+  expect_identical(grepl("a", x), c(TRUE, FALSE, FALSE, FALSE))
+  expect_identical(ifelse(x == "a", "first", x), c("first", "b", "c", "d"))
+  expect_identical(as.character(x), c("a", "b", "c", "d"))
+  v <- read_styled()$value
+  expect_identical(as.numeric(v), c(0.5, NA, NA, NA))
+  expect_identical(sum(v, na.rm = TRUE), 0.5)
+})
+
+test_that("sorting and unique() move styles with their values", {
+  x <- read_styled()$name
+  expect_identical(cell_value(rev(x)), c("d", "c", "b", "a"))
+  expect_identical(style_table(rev(x)), style_table(x)[4:1, ])
+  expect_identical(style_table(sort(x, decreasing = TRUE)), style_table(x)[4:1, ])
+  y <- c(x, x[1])
+  expect_identical(style_table(unique(y)), style_table(x))
+  x[2] <- add_style("B", font = list(bold = TRUE))
+  expect_identical(cell_value(x), c("a", "B", "c", "d"))
+  expect_identical(font_bold(x), c(FALSE, TRUE, FALSE, TRUE))
+})
+
+test_that("dplyr verbs keep each cell's style", {
+  skip_if_not_installed("dplyr")
+  df <- read_styled()
+  out <- dplyr::mutate(df, name = paste(name, "1"))
+  expect_identical(out$name, c("a 1", "b 1", "c 1", "d 1"))
+
+  f <- dplyr::arrange(dplyr::filter(df, name != "b"), dplyr::desc(name))
+  expect_identical(cell_value(f$name), c("d", "c", "a"))
+  expect_identical(style_table(f$name), style_table(df$name)[c(4, 3, 1), ])
+
+  b <- dplyr::bind_rows(df, read_styled("xls"))
+  expect_identical(
+    style_table(b$name),
+    vctrs::vec_rbind(style_table(df$name), style_table(read_styled("xls")$name))
+  )
+  b <- dplyr::bind_rows(df, tibble::tibble(name = "e"))
+  expect_identical(cell_value(b$name), c("a", "b", "c", "d", "e"))
+  expect_true(is.na(cell_style(b$name)[5]))
+
+  j <- dplyr::left_join(
+    tibble::tibble(k = c("b", "a")),
+    dplyr::mutate(df, k = cell_value(name)),
+    by = "k"
+  )
+  expect_identical(style_table(j$value), style_table(df$value)[c(2, 1), ])
 })
