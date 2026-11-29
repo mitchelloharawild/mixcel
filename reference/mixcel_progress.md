@@ -1,0 +1,29 @@
+# Determine whether to show progress spinner
+
+By default, mixcel displays a progress spinner **unless** one of the
+following is `TRUE`:
+
+- The spinner is explicitly disabled by setting
+  `options(mixcel.show_progress = FALSE)`.
+
+- The code is run in a non-interactive session
+  ([`interactive()`](https://rdrr.io/r/base/interactive.html) is
+  `FALSE`).
+
+- The code is run by knitr / rmarkdown.
+
+- The code is run in an RStudio notebook chunk.
+
+mixcel uses the [progress
+package](https://cran.r-project.org/package=progress) under-the-hood and
+therefore is also sensitive to any options that it consults.
+
+## Usage
+
+``` r
+mixcel_progress()
+```
+
+## Value
+
+`TRUE` or `FALSE`.
