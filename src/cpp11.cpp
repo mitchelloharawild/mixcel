@@ -5,6 +5,20 @@
 #include "cpp11/declarations.hpp"
 #include <R_ext/Visibility.h>
 
+// Read.cpp
+cpp11::list read_xls_raw_(std::string path, int sheet_i, cpp11::integers limits, bool shim, bool has_col_names, std::vector<std::string> na, bool trim_ws, bool progress);
+extern "C" SEXP _mixcel_read_xls_raw_(SEXP path, SEXP sheet_i, SEXP limits, SEXP shim, SEXP has_col_names, SEXP na, SEXP trim_ws, SEXP progress) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(read_xls_raw_(cpp11::as_cpp<cpp11::decay_t<std::string>>(path), cpp11::as_cpp<cpp11::decay_t<int>>(sheet_i), cpp11::as_cpp<cpp11::decay_t<cpp11::integers>>(limits), cpp11::as_cpp<cpp11::decay_t<bool>>(shim), cpp11::as_cpp<cpp11::decay_t<bool>>(has_col_names), cpp11::as_cpp<cpp11::decay_t<std::vector<std::string>>>(na), cpp11::as_cpp<cpp11::decay_t<bool>>(trim_ws), cpp11::as_cpp<cpp11::decay_t<bool>>(progress)));
+  END_CPP11
+}
+// Read.cpp
+cpp11::list read_xlsx_raw_(std::string path, int sheet_i, cpp11::integers limits, bool shim, bool has_col_names, std::vector<std::string> na, bool trim_ws, bool progress);
+extern "C" SEXP _mixcel_read_xlsx_raw_(SEXP path, SEXP sheet_i, SEXP limits, SEXP shim, SEXP has_col_names, SEXP na, SEXP trim_ws, SEXP progress) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(read_xlsx_raw_(cpp11::as_cpp<cpp11::decay_t<std::string>>(path), cpp11::as_cpp<cpp11::decay_t<int>>(sheet_i), cpp11::as_cpp<cpp11::decay_t<cpp11::integers>>(limits), cpp11::as_cpp<cpp11::decay_t<bool>>(shim), cpp11::as_cpp<cpp11::decay_t<bool>>(has_col_names), cpp11::as_cpp<cpp11::decay_t<std::vector<std::string>>>(na), cpp11::as_cpp<cpp11::decay_t<bool>>(trim_ws), cpp11::as_cpp<cpp11::decay_t<bool>>(progress)));
+  END_CPP11
+}
 // XlsWorkBook.cpp
 cpp11::strings xls_sheets(std::string path);
 extern "C" SEXP _mixcel_xls_sheets(SEXP path) {
@@ -51,6 +65,8 @@ extern "C" SEXP _mixcel_zip_xml(SEXP zip_path, SEXP file_path) {
 
 extern "C" {
 static const R_CallMethodDef CallEntries[] = {
+    {"_mixcel_read_xls_raw_",     (DL_FUNC) &_mixcel_read_xls_raw_,     8},
+    {"_mixcel_read_xlsx_raw_",    (DL_FUNC) &_mixcel_read_xlsx_raw_,    8},
     {"_mixcel_xls_date_formats",  (DL_FUNC) &_mixcel_xls_date_formats,  1},
     {"_mixcel_xls_sheets",        (DL_FUNC) &_mixcel_xls_sheets,        1},
     {"_mixcel_xlsx_date_formats", (DL_FUNC) &_mixcel_xlsx_date_formats, 1},
