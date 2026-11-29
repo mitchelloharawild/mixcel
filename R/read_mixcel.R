@@ -209,14 +209,12 @@ read_mixcel_ <- function(
 #'   * `style`: integer, per row, the cell's style id: a 1-based row of
 #'     `styles`. Blank cells inside the area take the style of their
 #'     style-only cell record, else their row's, else their column's default
-#'     style, else `NA`. (xls, for now: the raw XF index + 1, and holes are
-#'     `NA`.)
+#'     style, else `NA`.
 #'   * `is_formula`: logical, per row.
 #' * `col_names`: the header row as text (`NA` if blank or `col_names` is not
 #'   `TRUE`), and `header_style`: the header cells' style ids (as `style`).
 #' * `styles`: the style table (see `style_table_schema()` in R/styles.R),
 #'   only the rows used by the cells read, in order of their original index.
-#'   `NULL` for xls, for now.
 #' * `comments`: `NULL` for now.
 #' * `sheet`: `list(name, header_row, rows, cols)` with sheet-absolute
 #'   (1-based) row and column numbers of the area read.

@@ -230,7 +230,11 @@ test_that("files without a styles part give an empty style table", {
   expect_true(all(is.na(unlist(style_ids(raw)))))
 })
 
-test_that("xls has no style table yet", {
+test_that("xls has a style table with the same schema", {
   raw <- read_mixcel_raw_(test_sheet("types.xls"))
-  expect_null(raw$styles)
+  expect_named(raw$styles, names(style_table_schema()))
+  expect_identical(
+    lapply(raw$styles, vctrs::vec_ptype),
+    lapply(style_table_schema(), vctrs::vec_ptype)
+  )
 })

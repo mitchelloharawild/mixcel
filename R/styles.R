@@ -9,6 +9,8 @@
 # Colours are resolved to "#RRGGBB" (NA if unknown or "auto"). The raw
 # reference each was resolved from is kept in the matching `*_ref` column:
 # "rgb:FFFF0000", "indexed:10", "theme:4", "theme:4,tint:-0.25" or "auto".
+# xls colours are palette indices, so their references are "indexed:N" (64
+# and 65 are the system foreground and background) or "auto".
 
 #' The schema of the style table
 #'
@@ -108,7 +110,7 @@ as_style_table <- function(x) {
 # Coerce the reader's style table to the schema, keep only the styles used by
 # cells in the area read (values, blanks and header cells), and renumber every
 # style id to its 1-based row in the result. If the reader returned no style
-# table (xls, for now) the raw ids are left as they are.
+# table the raw ids are left as they are.
 finalise_styles <- function(raw) {
   if (is.null(raw$styles)) {
     return(raw)

@@ -19,6 +19,10 @@
 #include "XlsCell.h"
 #include "XlsWorkBook.h"
 
+// mixcel: BIFF5/8 files start with 15 style XFs, and XF 15 is the default
+// cell format ([MS-XLS] 2.4.353 XF)
+#define XLS_DEFAULT_CELL_XF 15
+
 class XlsCellSet {
   // xls specifics
   // mixcel: the workbook's open libxls handle (shared with XlsWorkBook), and
@@ -99,10 +103,32 @@ public:
   int startCol() const { return actual_.minCol(); }
   int lastRow() const { return actual_.maxRow(); }
 
-  // mixcel: style of a blank cell at (i, j) inside the area read. Not yet
-  // implemented for xls (holes give NA; see _dev/readxl.md section 2.1 for
-  // the plan: the cell's xf, then the row's default XF, then colinfo.xf).
-  int blankStyle(int /* i */, int /* j */) const {
+  // mixcel: style (0-based XF index) of a cell at (i, j) (0-based sheet
+  // coordinates) that has no value, or -1 if it has none. Called for blanks
+  // inside the area read (see _dev/readxl.md section 2.1):
+  // * an explicit BLANK/MULBLANK record has its own XF. libxls sets str = ""
+  //   for MULBLANK but leaves str = NULL for BLANK, so a record is recognised
+  //   by a non-NULL str or a non-zero xf: a hole with no record is calloc-ed
+  //   (xf = 0), and XF 0 is a style XF, which a cell can't refer to;
+  // * a hole with no record takes the row's default XF if the ROW record says
+  //   it has one (flags & 0x80), else the XF of a COLINFO covering column j,
+  //   unless that is XF 15, the default cell XF, which COLINFO records carry
+  //   when they only set a width (as xlsx <col> with no style, it gives NA).
+  int blankStyle(int i, int j) const {
+    if (pWS_->rows.row != NULL && i >= 0 && i <= pWS_->rows.lastrow) {
+      const xls::xlsRow& row = pWS_->rows.row[i];
+      if (j >= 0 && j < (int) row.cells.count) {
+        const xls::xlsCell& cell = row.cells.cell[j];
+        if (cell.str != NULL || cell.xf != 0) return cell.xf;
+      }
+      if (row.flags & 0x80) return row.xf;
+    }
+    for (int k = 0; k < (int) pWS_->colinfo.count; ++k) {
+      const xls::st_colinfo::st_colinfo_data& col = pWS_->colinfo.col[k];
+      if (j >= col.first && j <= col.last) {
+        return col.xf == XLS_DEFAULT_CELL_XF ? -1 : col.xf;
+      }
+    }
     return -1;
   }
 

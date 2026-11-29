@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <map>
 #include <memory>
 
 #include "cpp11/R.hpp"
@@ -37,6 +38,8 @@ class XlsWorkBook {
   std::vector<std::string> stringTable_;
   // mixcel: the colour palette, icv 0-63 as 6-digit hex (see palette())
   std::vector<std::string> palette_;
+  // mixcel: one row per XF record (see buildStyleTable())
+  StyleTable styleTable_;
 
   // kept as data + accessor in XlsWorkBook vs. member function in XlsxWorkBook
   int n_sheets_;
@@ -74,6 +77,7 @@ public:
     is1904_ = pWB_->is1904;
     cacheDateFormats(pWB_.get());
     cachePalette(pWB_.get());
+    buildStyleTable(pWB_.get());
   }
 
   // mixcel: the open libxls workbook, shared with whoever holds a copy
@@ -112,7 +116,170 @@ public:
     return palette_;
   }
 
+  const StyleTable& styleTable() const {
+    return styleTable_;
+  }
+
 private:
+
+  // mixcel: the style table, one StyleRow per XF record, in XF order (a
+  // cell's style id is its xf + 1). See _dev/libxls.md section 3 for the
+  // bitfields ([MS-XLS] 2.4.353 XF, 2.4.122 Font).
+  //
+  // Colour references are palette indices: "indexed:N" (N = icv; 64 and 65
+  // are the system foreground and background colours), or "auto" for an
+  // automatic colour (font icv 0x7FFF, or 0x7F in a 7-bit field). Fill
+  // colours are NA when there is no fill pattern, and border colours are NA
+  // when the side has no border, as in xlsx where they are not written.
+  //
+  // BIFF5 XFs (libxls keeps only font, format, type, align and the pattern
+  // colours) give NA for the fill pattern, borders, rotation, indent and
+  // shrink.
+  void buildStyleTable(xls::xlsWorkBook* pWB) {
+    std::map<int, std::string> formats;
+    for (int i = 0; i < (int) pWB->formats.count; ++i) {
+      const xls::st_format::st_format_data& f = pWB->formats.format[i];
+      if (f.value != NULL) formats[f.index] = std::string((char*) f.value);
+    }
+
+    const bool biff5 = pWB->is5ver;
+    for (int i = 0; i < (int) pWB->xfs.count; ++i) {
+      const xls::st_xf::st_xf_data& xf = pWB->xfs.xf[i];
+      StyleRow row;
+
+      // number format: the file's FORMAT record, else the built-in
+      row.num_format_id = xf.format;
+      std::map<int, std::string>::const_iterator fmt = formats.find(xf.format);
+      row.num_format = fmt != formats.end() ? OptString(fmt->second) :
+        builtinNumFormat(xf.format);
+
+      // font: BIFF never writes font index 4
+      int ifnt = xf.font < 4 ? xf.font : xf.font - 1;
+      if (ifnt >= 0 && ifnt < (int) pWB->fonts.count) {
+        const xls::st_font::st_font_data& f = pWB->fonts.font[ifnt];
+        StyleFont& font = row.font;
+        if (f.name != NULL) font.name = OptString((char*) f.name);
+        font.size = f.height / 20.0;
+        font.bold = f.bold >= 600;
+        font.italic = (f.flag & 0x02) != 0;
+        font.strike = (f.flag & 0x08) != 0;
+        font.underline = underlineName(f.underline);
+        font.vertalign = f.escapement == 1 ? OptString("superscript") :
+          f.escapement == 2 ? OptString("subscript") : OptString("baseline");
+        font.color = f.color == 0x7FFF ? autoColor() : icvColor(f.color);
+      } else {
+        row.font = StyleFont();
+        row.font.bold = row.font.italic = row.font.strike = NA_LOGICAL;
+        row.font.underline = row.font.vertalign = OptString();
+      }
+
+      // alignment (same low byte in BIFF5 and BIFF8)
+      row.h_align = hAlignName(xf.align & 0x07);
+      row.v_align = vAlignName((xf.align >> 4) & 0x07);
+      row.wrap = (xf.align & 0x08) != 0;
+
+      // protection
+      row.locked = (xf.type & 0x01) != 0;
+      row.hidden = (xf.type & 0x02) != 0;
+
+      if (biff5) {
+        row.fill.pattern = OptString();
+        row.fill.fg = icvColor(xf.groundcolor & 0x7F);
+        row.fill.bg = icvColor((xf.groundcolor >> 7) & 0x7F);
+        StyleBorderSide unknown;
+        unknown.style = OptString();
+        row.border.left = row.border.right = row.border.top =
+          row.border.bottom = unknown;
+        row.rotation = row.indent = row.shrink = NA_INTEGER;
+      } else {
+        row.rotation = xf.rotation;
+        row.indent = xf.ident & 0x0F;
+        row.shrink = (xf.ident & 0x10) != 0;
+
+        int fls = (xf.linecolor >> 26) & 0x3F;
+        row.fill.pattern = fillName(fls);
+        if (fls != 0) {
+          row.fill.fg = icvColor(xf.groundcolor & 0x7F);
+          row.fill.bg = icvColor((xf.groundcolor >> 7) & 0x7F);
+        }
+
+        row.border.left = borderSide(xf.linestyle & 0x0F, (xf.linestyle >> 16) & 0x7F);
+        row.border.right = borderSide((xf.linestyle >> 4) & 0x0F, (xf.linestyle >> 23) & 0x7F);
+        row.border.top = borderSide((xf.linestyle >> 8) & 0x0F, xf.linecolor & 0x7F);
+        row.border.bottom = borderSide((xf.linestyle >> 12) & 0x0F, (xf.linecolor >> 7) & 0x7F);
+      }
+
+      styleTable_.push_back(row);
+    }
+  }
+
+  static StyleColor autoColor() {
+    StyleColor out;
+    out.ref = OptString("auto");
+    return out;
+  }
+
+  StyleColor icvColor(int icv) const {
+    if (icv == 0x7F) return autoColor();
+    StyleColor out;
+    char buf[24];
+    snprintf(buf, sizeof(buf), "indexed:%d", icv);
+    out.ref = OptString(buf);
+    out.rgb = indexedColor(icv, palette_);
+    return out;
+  }
+
+  StyleBorderSide borderSide(int style, int icv) const {
+    static const char* names[] = {
+      "none", "thin", "medium", "dashed", "dotted", "thick", "double", "hair",
+      "mediumDashed", "dashDot", "mediumDashDot", "dashDotDot",
+      "mediumDashDotDot", "slantDashDot"
+    };
+    StyleBorderSide out;
+    if (style >= 14) {
+      out.style = OptString();
+      return out;
+    }
+    out.style = OptString(names[style]);
+    if (style != 0) out.color = icvColor(icv);
+    return out;
+  }
+
+  static OptString fillName(int fls) {
+    static const char* names[] = {
+      "none", "solid", "mediumGray", "darkGray", "lightGray",
+      "darkHorizontal", "darkVertical", "darkDown", "darkUp", "darkGrid",
+      "darkTrellis", "lightHorizontal", "lightVertical", "lightDown",
+      "lightUp", "lightGrid", "lightTrellis", "gray125", "gray0625"
+    };
+    return fls < 19 ? OptString(names[fls]) : OptString();
+  }
+
+  static OptString hAlignName(int x) {
+    static const char* names[] = {
+      "general", "left", "center", "right", "fill", "justify",
+      "centerContinuous", "distributed"
+    };
+    return OptString(names[x & 0x07]);
+  }
+
+  static OptString vAlignName(int x) {
+    static const char* names[] = {
+      "top", "center", "bottom", "justify", "distributed"
+    };
+    return x < 5 ? OptString(names[x]) : OptString();
+  }
+
+  static OptString underlineName(int x) {
+    switch (x) {
+    case 0x00: return "none";
+    case 0x01: return "single";
+    case 0x02: return "double";
+    case 0x21: return "singleAccounting";
+    case 0x22: return "doubleAccounting";
+    default: return OptString();
+    }
+  }
 
   void cachePalette(xls::xlsWorkBook* pWB) {
     palette_ = defaultIndexedColors();
