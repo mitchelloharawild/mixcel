@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "cpp11/R.hpp"
 #include "cpp11/r_string.hpp"
 #include "cpp11/strings.hpp"
@@ -12,7 +14,20 @@
 
 #include "CellType.h"
 
+// mixcel: closes a libxls workbook (for std::shared_ptr)
+struct XlsWorkBookCloser {
+  void operator()(xls::xlsWorkBook* pWB) const {
+    if (pWB != NULL) xls::xls_close_WB(pWB);
+  }
+};
+
 class XlsWorkBook {
+
+  // mixcel: readxl opens the file here for metadata, closes it, and opens it
+  // again for each sheet. mixcel keeps the one parsed workbook open for the
+  // life of this object (and any copies), so the cell set and the style table
+  // use the same xfs/fonts/formats without parsing the file twice.
+  std::shared_ptr<xls::xlsWorkBook> pWB_;
 
   // common to Xls[x]WorkBook
   std::string path_;
@@ -37,7 +52,8 @@ public:
     path_ = std::string(Rf_translateChar(cpp11::r_string(path)));
 
     xls::xls_error_t error = xls::LIBXLS_OK;
-    xls::xlsWorkBook* pWB_ = xls::xls_open_file(path_.c_str(), "UTF-8", &error);
+    pWB_.reset(xls::xls_open_file(path_.c_str(), "UTF-8", &error),
+               XlsWorkBookCloser());
     if (!pWB_) {
       cpp11::stop(
         "\n  filepath: %s\n  libxls error: %s",
@@ -53,9 +69,12 @@ public:
     }
 
     is1904_ = pWB_->is1904;
-    cacheDateFormats(pWB_);
+    cacheDateFormats(pWB_.get());
+  }
 
-    xls::xls_close_WB(pWB_);
+  // mixcel: the open libxls workbook, shared with whoever holds a copy
+  const std::shared_ptr<xls::xlsWorkBook>& handle() const {
+    return pWB_;
   }
 
   const std::string& path() const{

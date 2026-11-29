@@ -21,7 +21,15 @@
 
 class XlsCellSet {
   // xls specifics
-  xls::xlsWorkBook* pWB_;
+  // mixcel: the workbook's open libxls handle (shared with XlsWorkBook), and
+  // the parsed sheet, closed by the unique_ptr even if the constructor throws
+  struct SheetCloser {
+    void operator()(xls::xlsWorkSheet* pWS) const {
+      if (pWS != NULL) xls::xls_close_WS(pWS);
+    }
+  };
+  std::shared_ptr<xls::xlsWorkBook> pWB_;
+  std::unique_ptr<xls::xlsWorkSheet, SheetCloser> pWS_owner_;
   xls::xlsWorkSheet* pWS_;
 
   // common to xls[x]
@@ -33,9 +41,12 @@ public:
 
   std::vector<XlsCell> cells_;
 
-  XlsCellSet(const XlsWorkBook wb, int sheet_i,
+  // mixcel: wb by reference (readxl copies it), and its open libxls workbook
+  // is used directly instead of opening the file a second time. pWB_ is
+  // shared, so it stays open while this cell set (which points into it) lives.
+  XlsCellSet(const XlsWorkBook& wb, int sheet_i,
              cpp11::integers limits, bool shim, Spinner spinner_)
-    : nominal_(limits)
+    : pWB_(wb.handle()), pWS_(NULL), nominal_(limits)
   {
     if (sheet_i >= wb.n_sheets()) {
       cpp11::stop("Can't retrieve sheet in position %d, only %d sheet(s) found.",
@@ -45,17 +56,9 @@ public:
 
     xls::xls_error_t error = xls::LIBXLS_OK;
     spinner_.spin();
-    pWB_ = xls_open_file(wb.path().c_str(), "UTF-8", &error);
-    if (!pWB_) {
-      cpp11::stop(
-        "\n  filepath: %s\n  libxls error: %s",
-        wb.path().c_str(),
-        xls::xls_getError(error)
-      );
-    }
-    spinner_.spin();
 
-    pWS_ = xls::xls_getWorkSheet(pWB_, sheet_i);
+    pWS_ = xls::xls_getWorkSheet(pWB_.get(), sheet_i);
+    pWS_owner_.reset(pWS_);
     if (!pWS_) {
       cpp11::stop("Sheet '%s' (position %d): cannot be opened",
                   sheetName_.c_str(), sheet_i + 1);
@@ -88,13 +91,6 @@ public:
 
     nrow_ = (actual_.minRow() < 0) ? 0 : actual_.maxRow() - actual_.minRow() + 1;
     ncol_ = (actual_.minCol() < 0) ? 0 : actual_.maxCol() - actual_.minCol() + 1;
-  }
-
-  ~XlsCellSet() {
-    try {
-      xls::xls_close_WS(pWS_);
-      xls::xls_close_WB(pWB_);
-    } catch(...) {}
   }
 
   int ncol() const { return ncol_; }
