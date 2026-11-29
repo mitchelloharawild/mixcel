@@ -571,6 +571,11 @@ static struct st_cell_data *xls_addCell(xlsWorkSheet* pWS,BOF* bof,BYTE* buf)
 			case 2:		// error
 				memcpy(&cell->d, &d, sizeof(double)); // Required for ARM
                 xls_cell_set_str(cell, strdup("error"));
+                /* --- mixcel --- */
+                /* mark formula errors so that #NULL! (code 0) can be told
+                 * apart from a string formula whose value is "error" */
+                cell->l = 0xFFFE;
+                /* --- end mixcel --- */
 				break;
 			case 3:		// empty string
                 xls_cell_set_str(cell, strdup(""));

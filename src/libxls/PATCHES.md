@@ -17,4 +17,8 @@ unchanged from readxl 1.6.0.9000 (readxl commit `dec72cd`).
 Mark every mixcel change with `/* --- mixcel --- */ ... /* --- end mixcel --- */`
 and list it here.
 
-* None yet.
+* `xls.c`, `xls_addCell()`, FORMULA record whose cached result is an error
+  (`resid == 2`): also set `cell->l = 0xFFFE`. Upstream sets `str = "error"`
+  and `d` = error code for both errors and leaves `l = 0xFFFF`, so a `#NULL!`
+  error (code 0) cannot be told apart from a string formula whose value is
+  `"error"`. `XlsCell::inferType()` uses the marker.

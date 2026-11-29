@@ -156,6 +156,7 @@ public:
     case XLS_RECORD_FORMULA:
     case XLS_RECORD_FORMULA_ALT:
       // l = 0     --> result is a number, possibly date
+      // l = 65534 --> error (mixcel patch to libxls)
       // l = 65535 --> everything else
       if (cell_->l == 0) {
         if (na.contains(cell_->d)) {
@@ -195,7 +196,10 @@ public:
         //  0x24 #NUM!
         //  0x2A #N/A
         //  0x2B #GETTING_DATA
-        if (strncmp((char *) cell_->str, "error", 5) == 0 && cell_->d > 0) {
+        // mixcel: libxls is patched to set l = 0xFFFE for formula errors
+        // (see libxls/PATCHES.md), which also identifies #NULL!
+        if (cell_->l == 0xFFFE ||
+            (strncmp((char *) cell_->str, "error", 5) == 0 && cell_->d > 0)) {
           ct = na.contains(asErrorString()) ? CELL_BLANK : CELL_ERROR;
           break;
         }
