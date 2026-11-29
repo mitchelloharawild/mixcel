@@ -186,7 +186,9 @@ public:
 
     // b (Boolean)                Cell containing a boolean.
     if (strncmp(t->value(), "b", 5) == 0) {
-      type_ = CELL_LOGICAL;
+      // mixcel: match na against "TRUE"/"FALSE", as for xls
+      bool value = atoi(v->value()) != 0;
+      type_ = na.contains(value ? "TRUE" : "FALSE") ? CELL_BLANK : CELL_LOGICAL;
       return;
     }
 

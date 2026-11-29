@@ -277,7 +277,8 @@ mixcel_tibble <- function(raw, col_names = TRUE, .name_repair = "unique") {
   if (is.character(col_names)) {
     if (length(col_names) != p) {
       cli::cli_abort(
-        "Sheet has {p} column{?s}, but {.arg col_names} has length {length(col_names)}."
+        "Sheet has {p} column{?s}, but {.arg col_names} has length {length(col_names)}.",
+        call = NULL
       )
     }
     nms <- col_names
