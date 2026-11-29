@@ -11,6 +11,12 @@ Description: Read spreadsheets into R without losing information. Each
 License: MIT + file LICENSE
 URL: https://github.com/mitchelloharawild/mixcel
 BugReports: https://github.com/mitchelloharawild/mixcel/issues
+Imports:
+    cli,
+    rlang,
+    S7,
+    vctrs,
+    vecvec
 Suggests: 
     testthat (>= 3.0.0)
 Config/roxygen2/version: 8.1.1
