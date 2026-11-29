@@ -1,0 +1,10 @@
+url: https://pkg.mitchelloharawild.com/mixcel
+
+template:
+  opengraph:
+    image:
+      src: social-card.png
+      alt: "The mixcel hex sticker"
+    twitter:
+      creator: "@mitchoharawild"
+      card: summary
