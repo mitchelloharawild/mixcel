@@ -37,8 +37,24 @@
 #'   name like "Budget!B2:G14", and more. Interpreted strictly, even if the
 #'   range forces the inclusion of leading or trailing empty rows or columns.
 #'   Takes precedence over `skip`, `n_max` and `sheet`.
-#' @param col_names `TRUE` to use the first row as column names, `FALSE` to get
-#'   default names, or a character vector giving a name for each column.
+#' @param col_names Where the column names come from: `TRUE` to read them
+#'   from the header rows (see `col_rows`), `FALSE` to get default names, a
+#'   character vector giving a name for each column, or a nested list giving
+#'   names in a hierarchy (see *Multi-row headers* below).
+#' @param col_rows The number of header rows at the top of the area read.
+#'   They are always used up, whatever `col_names` says: with
+#'   `col_names = FALSE` or supplied names they are dropped. The default,
+#'   `NULL`, means 1 if `col_names = TRUE` and 0 otherwise. With more than one
+#'   header row, the column names form a hierarchy, returned as data frame
+#'   columns (see *Multi-row headers* below).
+#' @param col_span With more than one header row, which cues say that a
+#'   header label covers more than one column. Any of `"merged"` (merged
+#'   cells), `"blank"` (blank cells to the right of a label) and `"repeat"`
+#'   (the same label repeated in neighbouring cells), or `character()` for
+#'   none. Defaults to `"merged"`.
+#' @param col_sep `NULL` (the default) to return a hierarchy of column names
+#'   as nested data frame columns, or a string to return flat names instead,
+#'   each column's labels joined by `col_sep` (e.g. `"Revenue_2020"`).
 #' @param na Character vector of strings to interpret as missing values. By
 #'   default nothing is treated as missing except blank cells. A cell whose
 #'   value (as text, e.g. `"n/a"`, `"-99"`, `"TRUE"` or `"#N/A"`) matches
@@ -59,6 +75,32 @@
 #' @param .name_repair Handling of column names. Passed along to
 #'   [tibble::as_tibble()]. The default is `.name_repair = "unique"`, which
 #'   ensures column names are not empty and are unique.
+#' @section Multi-row headers:
+#' With `col_rows` greater than 1, the header rows are read as a hierarchy.
+#' A label in an upper row covers the columns below it that it spans, and
+#' those columns are returned together as a data frame column named by the
+#' label. For example, with `"Revenue"` merged over three columns above
+#' `2020`, `2021` and `2022`, `df$Revenue` is a tibble with those three
+#' columns.
+#'
+#' * A label spans more than one column only by the cues in `col_span`
+#'   (merged cells, by default). Spans never cross the edge of the label
+#'   above them: a merge that does is clipped, with a warning.
+#' * A blank cell below a label means that column has no deeper labels: it
+#'   is a plain column at that level. Blank cells are never filled downwards.
+#' * The last header row names one column per cell; no span starts there,
+#'   so with `col_rows = 1` the names are exactly the first row.
+#' * Name repair (`.name_repair`) is applied within each data frame column
+#'   separately.
+#' * A merge whose top-left cell is outside the area read has no label in the
+#'   area; the columns it covers still form a group, with a repaired name.
+#'
+#' Names can also be given as a nested list in `col_names`: an unnamed string
+#' is one column, a named element is a data frame column whose value (a
+#' character vector or a list) gives its columns, and an unnamed list is a
+#' data frame column without a name. For example
+#' `list("Region", Revenue = c("2020", "2021"), Costs = c("2020", "2021"))`.
+#'
 #' @return A [tibble][tibble::tibble-package].
 #' @seealso [cell-specification] for more details on targetting cells with the
 #'   `range` argument
@@ -101,6 +143,22 @@
 #' read_mixcel(datasets, range = cell_rows(102:151), col_names = FALSE)
 #' read_mixcel(datasets, range = cell_cols("B:D"))
 #'
+#' # Multi-row headers become data frame columns
+#' headers <- mixcel_example("headers.xlsx")
+#' df <- read_mixcel(headers, col_rows = 2)
+#' df
+#' df$Revenue
+#'
+#' # ... or flat names
+#' read_mixcel(headers, col_rows = 2, col_sep = "_")
+#'
+#' # Supply a hierarchy of names (the header rows are dropped)
+#' read_mixcel(
+#'   headers,
+#'   col_rows = 2,
+#'   col_names = list("region", revenue = c("y20", "y21", "y22"), costs = c("y20", "y21"))
+#' )
+#'
 #' # "universal" names are unique and syntactic
 #' read_mixcel(
 #'   mixcel_example("deaths.xlsx"),
@@ -112,6 +170,9 @@ read_mixcel <- function(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -123,6 +184,7 @@ read_mixcel <- function(
   format <- check_format(path)
   read_mixcel_(
     path = path, sheet = sheet, range = range, col_names = col_names,
+    col_rows = col_rows, col_span = col_span, col_sep = col_sep,
     na = na, trim_ws = trim_ws, skip = skip, n_max = n_max,
     progress = progress, .name_repair = .name_repair, format = format
   )
@@ -135,6 +197,9 @@ read_mixcel_xls <- function(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -145,6 +210,7 @@ read_mixcel_xls <- function(
   path <- check_file(path)
   read_mixcel_(
     path = path, sheet = sheet, range = range, col_names = col_names,
+    col_rows = col_rows, col_span = col_span, col_sep = col_sep,
     na = na, trim_ws = trim_ws, skip = skip, n_max = n_max,
     progress = progress, .name_repair = .name_repair, format = "xls"
   )
@@ -157,6 +223,9 @@ read_mixcel_xlsx <- function(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -176,6 +245,7 @@ read_mixcel_xlsx <- function(
   }
   read_mixcel_(
     path = path, sheet = sheet, range = range, col_names = col_names,
+    col_rows = col_rows, col_span = col_span, col_sep = col_sep,
     na = na, trim_ws = trim_ws, skip = skip, n_max = n_max,
     progress = progress, .name_repair = .name_repair, format = "xlsx"
   )
@@ -186,6 +256,9 @@ read_mixcel_ <- function(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -194,12 +267,17 @@ read_mixcel_ <- function(
   .name_repair = "unique",
   format
 ) {
+  col_span <- check_col_span(col_span)
+  col_sep <- check_col_sep(col_sep)
   raw <- read_mixcel_raw_(
     path = path, sheet = sheet, range = range, col_names = col_names,
-    na = na, trim_ws = trim_ws, skip = skip, n_max = n_max,
-    progress = progress, format = format
+    col_rows = col_rows, na = na, trim_ws = trim_ws, skip = skip,
+    n_max = n_max, progress = progress, format = format
   )
-  mixcel_tibble(raw, col_names = col_names, .name_repair = .name_repair)
+  mixcel_tibble(
+    raw, col_names = col_names, col_span = col_span, col_sep = col_sep,
+    .name_repair = .name_repair
+  )
 }
 
 #' Read the raw cell data and metadata of a sheet
@@ -219,8 +297,13 @@ read_mixcel_ <- function(
 #'     style-only cell record, else their row's, else their column's default
 #'     style, else `NA`.
 #'   * `is_formula`: logical, per row.
-#' * `col_names`: the header row as text (`NA` if blank or `col_names` is not
-#'   `TRUE`), and `header_style`: the header cells' style ids (as `style`).
+#' * `col_names`: character matrix, `col_rows` by the number of columns, the
+#'   header rows as text (row `r` is header row `r`; `NA` if blank). Zero rows
+#'   if `col_rows = 0`; zero columns if the area is empty. The header rows are
+#'   read whatever `col_names` is: deciding what to do with them is left to
+#'   the caller.
+#' * `header_style`: integer matrix, the same shape as `col_names`, the
+#'   header cells' style ids (as `style`).
 #' * `styles`: the style table (see `style_table_schema()` in R/styles.R),
 #'   only the rows used by the cells read, in order of their original index.
 #' * `comments`: tibble `row, col, author, text, threaded`, one row per
@@ -235,11 +318,14 @@ read_mixcel_ <- function(
 #'   zero rows.
 #' * `sheet`: a list describing the sheet and the area read. All row and
 #'   column numbers are sheet-absolute and 1-based. "The area" is
-#'   `header_row` (if any) plus `rows`, by `cols`; metadata is returned only
-#'   where it meets the area.
+#'   `header_rows` plus `rows`, by `cols`; metadata is returned only where it
+#'   meets the area.
 #'   * `name`: the sheet name;
-#'   * `header_row`: the row the column names came from (`NA` if none);
-#'   * `rows`, `cols`: integer, the data rows and the columns read;
+#'   * `header_rows`: integer, the `col_rows` header rows: consecutive rows
+#'     from the first row of the area, whether or not they hold cells
+#'     (`integer(0)` if `col_rows = 0` or the area is empty);
+#'   * `rows`, `cols`: integer, the data rows (after the header rows) and the
+#'     columns read;
 #'   * `merges`: tibble `first_row, first_col, last_row, last_col`, one row
 #'     per merged range that overlaps the area (the range is given whole,
 #'     even where it extends beyond the area);
@@ -259,6 +345,9 @@ read_mixcel_ <- function(
 #'     `customHeight`, xls `fUnsynced`).
 #'
 #' @inheritParams read_mixcel
+#' @param col_rows The number of header rows (0 or more), read from the first
+#'   row of the area. `NULL` means 1 if `col_names = TRUE`, else 0 (see
+#'   `check_col_rows()`).
 #' @param format `"xls"` or `"xlsx"`.
 #' @keywords internal
 #' @noRd
@@ -267,6 +356,7 @@ read_mixcel_raw_ <- function(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -286,14 +376,16 @@ read_mixcel_raw_ <- function(
     read_fun <- read_xlsx_raw_
   }
   check_col_names(col_names)
+  col_rows <- check_col_rows(col_rows, col_names)
   sheet <- standardise_sheet(sheet, range, sheets_fun(path))
   shim <- !is.null(range)
   limits <- standardise_limits(
     range,
     skip,
     n_max,
-    has_col_names = isTRUE(col_names)
+    col_rows = col_rows
   )
+  check_col_rows_in_range(col_rows, limits, shim)
   na <- check_na(na)
   trim_ws <- check_bool(trim_ws, "trim_ws")
   progress <- check_bool(progress, "progress")
@@ -302,7 +394,7 @@ read_mixcel_raw_ <- function(
     sheet_i = sheet,
     limits = limits,
     shim = shim,
-    has_col_names = isTRUE(col_names),
+    col_rows = col_rows,
     na = na,
     trim_ws = trim_ws,
     progress = progress
@@ -327,28 +419,54 @@ finalise_metadata <- function(raw) {
 
 # Building the tibble ----------------------------------------------------------
 
-mixcel_tibble <- function(raw, col_names = TRUE, .name_repair = "unique") {
+mixcel_tibble <- function(raw, col_names = TRUE, col_span = "merged",
+                          col_sep = NULL, .name_repair = "unique") {
   styles <- if (is.null(raw$styles)) empty_style_table() else raw$styles
   cols <- lapply(raw$columns, build_values, styles = styles)
   p <- length(cols)
   if (p == 0L) {
     return(tibble::tibble())
   }
-  if (is.character(col_names)) {
+  tree <- if (is.list(col_names)) {
+    col_names_tree(col_names, p)
+  } else if (is.character(col_names)) {
     if (length(col_names) != p) {
       cli::cli_abort(
         "Sheet has {p} column{?s}, but {.arg col_names} has length {length(col_names)}.",
         call = NULL
       )
     }
-    nms <- col_names
+    flat_tree(p, col_names)
   } else if (isTRUE(col_names)) {
-    nms <- raw$col_names
+    header_names_tree(raw, col_span)
   } else {
-    nms <- rep(NA_character_, p)
+    flat_tree(p)
   }
-  names(cols) <- nms
-  set_mixcel_names(cols, .name_repair = .name_repair)
+  if (!is.null(col_sep)) {
+    tree <- flat_tree(p, flatten_tree_names(tree, col_sep))
+  }
+  nest_columns(cols, tree, .name_repair = .name_repair)
+}
+
+# The tree of column names in the header rows. One header row gives flat
+# names; more are inferred from merges and the other `col_span` cues (see
+# R/col-headers.R).
+header_names_tree <- function(raw, col_span) {
+  labels <- raw$col_names
+  if (nrow(labels) == 1L) {
+    return(flat_tree(ncol(labels), labels[1L, ]))
+  }
+  sheet <- raw$sheet
+  origin <- c(sheet$header_rows[[1]], sheet$cols[[1]])
+  m <- sheet$merges
+  merges <- data.frame(
+    first_row = m$first_row - origin[[1]] + 1L,
+    first_col = m$first_col - origin[[2]] + 1L,
+    last_row = m$last_row - origin[[1]] + 1L,
+    last_col = m$last_col - origin[[2]] + 1L
+  )
+  nodes <- header_nodes(labels, merges, span = col_span, origin = origin)
+  header_tree(nodes$nodes, nodes$labels)
 }
 
 # Turn one raw column into a mixcel vector (R/cell.R): one part per value
@@ -450,11 +568,12 @@ standardise_sheet <- function(sheet, range, sheet_names) {
 ## NA becomes -1 and means "unspecified", by convention
 ## if both min and max are -1, for rows or cols, means "read them all"
 ## min_row = -2 is a special flag meaning "read no rows"
-standardise_limits <- function(range, skip, n_max, has_col_names) {
+## without range, col_rows header rows are read on top of the n_max data rows
+standardise_limits <- function(range, skip, n_max, col_rows) {
   if (is.null(range)) {
     skip <- check_non_negative_integer(skip, "skip")
     n_max <- check_non_negative_integer(n_max, "n_max")
-    n_read <- if (has_col_names) n_max + 1 else n_max
+    n_read <- n_max + col_rows
     limits <- c(
       min_row = if (n_read > 0) skip else -2,
       max_row = if (n_read == Inf || n_read == 0) NA else skip + n_read - 1,
@@ -487,10 +606,73 @@ standardise_limits <- function(range, skip, n_max, has_col_names) {
 }
 
 check_col_names <- function(col_names) {
-  if (!(is.character(col_names) || isTRUE(col_names) || isFALSE(col_names))) {
-    stop("`col_names` must be a logical or character vector", call. = FALSE)
+  ok <- is.character(col_names) || isTRUE(col_names) || isFALSE(col_names) ||
+    (is.list(col_names) && !is.data.frame(col_names))
+  if (!ok) {
+    stop("`col_names` must be `TRUE`, `FALSE`, a character vector or a list.", call. = FALSE)
   }
   invisible(col_names)
+}
+
+# The number of header rows: by default 1 if col_names = TRUE, else 0
+check_col_rows <- function(col_rows, col_names) {
+  if (is.null(col_rows)) {
+    return(if (isTRUE(col_names)) 1L else 0L)
+  }
+  if (
+    length(col_rows) != 1 || !is.numeric(col_rows) || is.na(col_rows) ||
+      !is_integerish(col_rows) || col_rows < 0 ||
+      col_rows > .Machine$integer.max
+  ) {
+    cli::cli_abort(
+      "{.arg col_rows} must be a single non-negative whole number.",
+      call = NULL
+    )
+  }
+  col_rows <- as.integer(col_rows)
+  if (isTRUE(col_names) && col_rows == 0L) {
+    cli::cli_abort(
+      "{.code col_names = TRUE} needs at least one header row, not {.code col_rows = 0}.",
+      call = NULL
+    )
+  }
+  col_rows
+}
+
+# With a range, the header rows must fit inside it
+check_col_rows_in_range <- function(col_rows, limits, shim) {
+  if (!shim || limits[["min_row"]] < 0L || limits[["max_row"]] < 0L) {
+    return(invisible())
+  }
+  n <- limits[["max_row"]] - limits[["min_row"]] + 1L
+  if (col_rows > n) {
+    cli::cli_abort(
+      "{.arg col_rows} is {col_rows}, but {.arg range} has only {n} row{?s}.",
+      call = NULL
+    )
+  }
+  invisible()
+}
+
+check_col_span <- function(col_span) {
+  cues <- c("merged", "blank", "repeat")
+  if (is.null(col_span)) {
+    return(character())
+  }
+  if (!is.character(col_span) || anyNA(col_span) || !all(col_span %in% cues)) {
+    cli::cli_abort(
+      "{.arg col_span} must be a character vector of {.or {.val {cues}}}.",
+      call = NULL
+    )
+  }
+  unique(col_span)
+}
+
+check_col_sep <- function(col_sep) {
+  if (!is.null(col_sep) && !(rlang::is_string(col_sep) && !is.na(col_sep))) {
+    cli::cli_abort("{.arg col_sep} must be {.code NULL} or a single string.", call = NULL)
+  }
+  col_sep
 }
 
 check_na <- function(na) {

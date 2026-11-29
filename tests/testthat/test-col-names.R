@@ -28,7 +28,7 @@ test_that("wrong length column names are rejected", {
   )
   expect_error(
     read_values(test_sheet("iris-excel-xls.xls"), col_names = NA),
-    "logical or character"
+    "`TRUE`, `FALSE`, a character vector or a list", fixed = TRUE
   )
 })
 
@@ -73,12 +73,12 @@ test_that(".name_repair is passed through to tibble", {
 
 test_that("header style ids are kept in the raw output", {
   raw <- read_mixcel_raw_(test_sheet("iris-excel-xlsx.xlsx"))
-  expect_identical(raw$col_names, names(iris))
+  expect_identical(raw$col_names, matrix(names(iris), nrow = 1))
   expect_true(is.integer(raw$header_style))
-  expect_length(raw$header_style, 5)
+  expect_identical(dim(raw$header_style), c(1L, 5L))
   expect_false(anyNA(raw$header_style))
 
   raw <- read_mixcel_raw_(test_sheet("iris-excel-xls.xls"), col_names = FALSE)
-  expect_true(all(is.na(raw$col_names)))
+  expect_identical(dim(raw$col_names), c(0L, 5L))
   expect_identical(raw$sheet$rows[1], 1L)
 })

@@ -44,7 +44,7 @@ test_that("unused styles are dropped and ids renumbered", {
   raw <- read_styles()
   # 12 cellXfs, xf 10 is used by no cell in the area
   expect_equal(nrow(raw$styles), 11)
-  expect_identical(raw$header_style, c(2L, 3L, 4L))
+  expect_identical(raw$header_style, matrix(c(2L, 3L, 4L), nrow = 1))
   expect_identical(
     style_ids(raw),
     list(c(5L, 8L, 1L, 11L), c(6L, 3L, 9L, NA), c(7L, 1L, 9L, 10L))
@@ -55,11 +55,11 @@ test_that("unused styles are dropped and ids renumbered", {
   raw <- read_mixcel_raw_(test_sheet("styles-palette.xlsx"))
   # only xf 3 (header) and 5 (data) of 6 are used
   expect_equal(nrow(raw$styles), 2)
-  expect_identical(raw$header_style, 1L)
+  expect_identical(raw$header_style, matrix(1L))
   expect_identical(style_ids(raw), list(2L))
 
   raw <- read_mixcel_raw_(test_sheet("styles-palette.xlsx"), col_names = FALSE)
-  expect_identical(raw$header_style, NA_integer_)
+  expect_identical(raw$header_style, matrix(integer(0), nrow = 0, ncol = 1))
   expect_identical(style_ids(raw), list(c(1L, 2L)))
 })
 

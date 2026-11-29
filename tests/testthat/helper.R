@@ -8,7 +8,10 @@ utc <- function(...) as.POSIXct(paste(...), tz = "UTC")
 ## only the cell values (cell_value()), as plain vectors for single-type
 ## columns and vecvecs for mixed ones, to test the values a sheet holds.
 values_only <- function(df) {
-  df[] <- lapply(df, cell_value)
+  # data frame columns (groups of multi-row headers) hold mixcel columns too
+  df[] <- lapply(df, function(col) {
+    if (is.data.frame(col)) values_only(col) else cell_value(col)
+  })
   df
 }
 read_values <- function(...) values_only(read_mixcel(...))

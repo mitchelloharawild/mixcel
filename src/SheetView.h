@@ -65,33 +65,42 @@ public:
   std::string sheetName() const { return cs_.sheetName(); }
   const typename T::Book& workbook() const { return wb_; }
 
-  // Header row: names (as text, NA if blank) and style ids (xf + 1). A header
-  // cell with no value takes its blank-cell style (CellSet::blankStyle()),
-  // else NA.
-  cpp11::list colNames(const StringSet &na, const bool trimWs) {
-    cpp11::writable::strings out(cs_.ncol());
-    cpp11::writable::integers style(cs_.ncol());
-    for (int j = 0; j < cs_.ncol(); ++j) {
-      out[j] = NA_STRING;
-      style[j] = NA_INTEGER;
+  // mixcel: col_rows header rows (readxl reads one), the consecutive sheet
+  // rows first .. first + col_rows - 1 from the first row of the area, whether
+  // or not they hold cells (rows past the last cell are blank). Returns
+  // col_rows x p matrices (column-major): names (as text, NA if blank) and
+  // style ids (xf + 1). A header cell with no value takes its blank-cell style
+  // (CellSet::blankStyle()), else NA.
+  cpp11::list colNames(const StringSet &na, const bool trimWs, int col_rows) {
+    int p = cs_.ncol();
+    int first = cs_.cells_.empty() ? 0 : cs_.cells_.begin()->row();
+    cpp11::writable::strings out(col_rows * p);
+    cpp11::writable::integers style(col_rows * p);
+    for (int k = 0; k < col_rows * p; ++k) {
+      out[k] = NA_STRING;
+      style[k] = NA_INTEGER;
     }
-    typename std::vector<typename T::Cell>::iterator xcell = cs_.cells_.begin();
-    int base = xcell->row();
 
-    while(xcell != cs_.cells_.end() && xcell->row() == base) {
+    typename std::vector<typename T::Cell>::iterator xcell = cs_.cells_.begin();
+    while(xcell != cs_.cells_.end() && xcell->row() < first + col_rows) {
       xcell->inferType(na, trimWs, wb_.dateFormats(), wb_.stringTable());
-      int position = xcell->col() - cs_.startCol();
-      out[position] = cpp11::r_string(xcell->asCharSxp(trimWs, wb_.stringTable()));
+      int k = (xcell->col() - cs_.startCol()) * col_rows + (xcell->row() - first);
+      out[k] = cpp11::r_string(xcell->asCharSxp(trimWs, wb_.stringTable()));
       int s = xcell->style();
-      style[position] = s < 0 ? NA_INTEGER : s + 1;
+      style[k] = s < 0 ? NA_INTEGER : s + 1;
       xcell++;
     }
-    for (int j = 0; j < cs_.ncol(); ++j) {
-      if (style[j] == NA_INTEGER) {
-        int s = cs_.blankStyle(base, cs_.startCol() + j);
-        style[j] = s < 0 ? NA_INTEGER : s + 1;
+    for (int j = 0; j < p; ++j) {
+      for (int r = 0; r < col_rows; ++r) {
+        int k = j * col_rows + r;
+        if (style[k] == NA_INTEGER) {
+          int s = cs_.blankStyle(first + r, cs_.startCol() + j);
+          style[k] = s < 0 ? NA_INTEGER : s + 1;
+        }
       }
     }
+    out.attr("dim") = cpp11::writable::integers({col_rows, p});
+    style.attr("dim") = cpp11::writable::integers({col_rows, p});
     using namespace cpp11::literals;
     return cpp11::writable::list({"names"_nm = out, "style"_nm = style});
   }
@@ -105,7 +114,7 @@ public:
   // record of its own takes its blank-cell style (CellSet::blankStyle():
   // row/column defaults), else NA.
   cpp11::list readRaw(const StringSet &na, const bool trimWs,
-                      bool has_col_names = false) {
+                      int col_rows = 0) {
 
     struct ColBuilder {
       std::vector<double>      num;
@@ -119,12 +128,15 @@ public:
       std::vector<int>         is_formula;
     };
 
-    typename std::vector<typename T::Cell>::iterator xcell;
-    xcell = has_col_names ? advance_row(cs_.cells_) : cs_.cells_.begin();
-
-    // base is row the data starts on **in the spreadsheet**
-    int base = cs_.cells_.begin()->row() + has_col_names;
-    int n = (xcell == cs_.cells_.end()) ? 0 : cs_.lastRow() - base + 1;
+    // base is row the data starts on **in the spreadsheet**, after the
+    // col_rows header rows (mixcel: readxl skips a single header row)
+    int base = cs_.cells_.begin()->row() + col_rows;
+    typename std::vector<typename T::Cell>::iterator xcell = cs_.cells_.begin();
+    while (xcell != cs_.cells_.end() && xcell->row() < base) {
+      ++xcell;
+    }
+    int n = cs_.lastRow() - base + 1;
+    if (n < 0) n = 0;
     int p = cs_.ncol();
 
     std::vector<ColBuilder> cols(p);
@@ -243,38 +255,42 @@ public:
   }
 
   // mixcel: comments on cells of the area (see SheetComments)
-  cpp11::list comments() const {
-    return cs_.comments(metaArea(), wb_).toList();
+  cpp11::list comments(int col_rows) const {
+    return cs_.comments(metaArea(col_rows), wb_).toList();
   }
 
-  // mixcel: the area read, header row included (0-based, see SheetMeta.h)
-  SheetArea metaArea() const {
+  // mixcel: the area read, all col_rows header rows included, even past the
+  // last cell (0-based, see SheetMeta.h)
+  SheetArea metaArea(int col_rows) const {
     SheetArea a = {-1, -1, -1, -1};
     if (cs_.cells_.empty() || cs_.ncol() == 0) return a;
     a.firstRow = cs_.cells_.begin()->row();
-    a.lastRow = cs_.lastRow();
+    a.lastRow = std::max(cs_.lastRow(), a.firstRow + col_rows - 1);
     a.firstCol = cs_.startCol();
     a.lastCol = cs_.startCol() + cs_.ncol() - 1;
     return a;
   }
 
   // Sheet-absolute (1-based) positions of the area that was read, and its
-  // metadata (SheetMeta)
-  cpp11::list area(bool has_col_names) const {
+  // metadata (SheetMeta). header_rows are the col_rows header rows (none if
+  // the area is empty); rows are the data rows after them.
+  cpp11::list area(int col_rows) const {
     using namespace cpp11::literals;
     int p = cs_.ncol();
-    int first = cs_.cells_.empty() ? NA_INTEGER : cs_.cells_.begin()->row();
-    int base = cs_.cells_.empty() ? 0 : first + has_col_names;
-    int n = (cs_.cells_.empty()) ? 0 : cs_.lastRow() - base + 1;
+    bool empty = cs_.cells_.empty() || p == 0;
+    int first = empty ? 0 : cs_.cells_.begin()->row();
+    int h = empty ? 0 : col_rows;
+    int base = first + h;
+    int n = empty ? 0 : cs_.lastRow() - base + 1;
     if (n < 0) n = 0;
-    cpp11::writable::integers rows(n), cols(p);
+    cpp11::writable::integers header_rows(h), rows(n), cols(p);
+    for (int r = 0; r < h; ++r) header_rows[r] = first + r + 1;
     for (int i = 0; i < n; ++i) rows[i] = base + i + 1;
     for (int j = 0; j < p; ++j) cols[j] = cs_.startCol() + j + 1;
-    int header_row = (has_col_names && first != NA_INTEGER) ? first + 1 : NA_INTEGER;
-    cpp11::list meta = cs_.meta(metaArea()).toList();
+    cpp11::list meta = cs_.meta(metaArea(col_rows)).toList();
     return cpp11::writable::list({
       "name"_nm = sheetName(),
-      "header_row"_nm = header_row,
+      "header_rows"_nm = header_rows,
       "rows"_nm = rows,
       "cols"_nm = cols,
       "merges"_nm = meta["merges"],

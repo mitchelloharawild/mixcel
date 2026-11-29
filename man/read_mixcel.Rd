@@ -11,6 +11,9 @@ read_mixcel(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -24,6 +27,9 @@ read_mixcel_xls(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -37,6 +43,9 @@ read_mixcel_xlsx(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
+  col_span = "merged",
+  col_sep = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -59,8 +68,27 @@ name like "Budget!B2:G14", and more. Interpreted strictly, even if the
 range forces the inclusion of leading or trailing empty rows or columns.
 Takes precedence over \code{skip}, \code{n_max} and \code{sheet}.}
 
-\item{col_names}{\code{TRUE} to use the first row as column names, \code{FALSE} to get
-default names, or a character vector giving a name for each column.}
+\item{col_names}{Where the column names come from: \code{TRUE} to read them
+from the header rows (see \code{col_rows}), \code{FALSE} to get default names, a
+character vector giving a name for each column, or a nested list giving
+names in a hierarchy (see \emph{Multi-row headers} below).}
+
+\item{col_rows}{The number of header rows at the top of the area read.
+They are always used up, whatever \code{col_names} says: with
+\code{col_names = FALSE} or supplied names they are dropped. The default,
+\code{NULL}, means 1 if \code{col_names = TRUE} and 0 otherwise. With more than one
+header row, the column names form a hierarchy, returned as data frame
+columns (see \emph{Multi-row headers} below).}
+
+\item{col_span}{With more than one header row, which cues say that a
+header label covers more than one column. Any of \code{"merged"} (merged
+cells), \code{"blank"} (blank cells to the right of a label) and \code{"repeat"}
+(the same label repeated in neighbouring cells), or \code{character()} for
+none. Defaults to \code{"merged"}.}
+
+\item{col_sep}{\code{NULL} (the default) to return a hierarchy of column names
+as nested data frame columns, or a string to return flat names instead,
+each column's labels joined by \code{col_sep} (e.g. \code{"Revenue_2020"}).}
 
 \item{na}{Character vector of strings to interpret as missing values. By
 default nothing is treated as missing except blank cells. A cell whose
@@ -118,6 +146,35 @@ one type becomes a plain vector of that type (blank cells are \code{NA}), a
 column with no values a logical vector of \code{NA}, and a column with more than
 one type a mixed-type \link[vecvec:vecvec]{vecvec}.
 }
+\section{Multi-row headers}{
+
+With \code{col_rows} greater than 1, the header rows are read as a hierarchy.
+A label in an upper row covers the columns below it that it spans, and
+those columns are returned together as a data frame column named by the
+label. For example, with \code{"Revenue"} merged over three columns above
+\code{2020}, \code{2021} and \code{2022}, \code{df$Revenue} is a tibble with those three
+columns.
+\itemize{
+\item A label spans more than one column only by the cues in \code{col_span}
+(merged cells, by default). Spans never cross the edge of the label
+above them: a merge that does is clipped, with a warning.
+\item A blank cell below a label means that column has no deeper labels: it
+is a plain column at that level. Blank cells are never filled downwards.
+\item The last header row names one column per cell; no span starts there,
+so with \code{col_rows = 1} the names are exactly the first row.
+\item Name repair (\code{.name_repair}) is applied within each data frame column
+separately.
+\item A merge whose top-left cell is outside the area read has no label in the
+area; the columns it covers still form a group, with a repaired name.
+}
+
+Names can also be given as a nested list in \code{col_names}: an unnamed string
+is one column, a named element is a data frame column whose value (a
+character vector or a list) gives its columns, and an unnamed list is a
+data frame column without a name. For example
+\code{list("Region", Revenue = c("2020", "2021"), Costs = c("2020", "2021"))}.
+}
+
 \examples{
 datasets <- mixcel_example("datasets.xlsx")
 read_mixcel(datasets)
@@ -155,6 +212,22 @@ read_mixcel(datasets, range = "mtcars!B1:D5")
 # Read only specific rows or columns
 read_mixcel(datasets, range = cell_rows(102:151), col_names = FALSE)
 read_mixcel(datasets, range = cell_cols("B:D"))
+
+# Multi-row headers become data frame columns
+headers <- mixcel_example("headers.xlsx")
+df <- read_mixcel(headers, col_rows = 2)
+df
+df$Revenue
+
+# ... or flat names
+read_mixcel(headers, col_rows = 2, col_sep = "_")
+
+# Supply a hierarchy of names (the header rows are dropped)
+read_mixcel(
+  headers,
+  col_rows = 2,
+  col_names = list("region", revenue = c("y20", "y21", "y22"), costs = c("y20", "y21"))
+)
 
 # "universal" names are unique and syntactic
 read_mixcel(

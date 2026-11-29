@@ -111,8 +111,8 @@ test_that("raw reader returns the documented structure", {
     raw,
     c("columns", "col_names", "header_style", "styles", "comments", "sheet")
   )
-  expect_identical(raw$col_names, c("text", "hello world"))
-  expect_length(raw$header_style, 2)
+  expect_identical(raw$col_names, matrix(c("text", "hello world"), nrow = 1))
+  expect_identical(dim(raw$header_style), c(1L, 2L))
   col <- raw$columns[[2]]
   expect_named(col, c("slots", "type", "pos", "style", "is_formula"))
   expect_named(col$slots, c("num", "dttm", "lgl", "chr", "err"))
@@ -127,7 +127,7 @@ test_that("raw reader returns the documented structure", {
   expect_true(is.integer(col$style))
   expect_identical(raw$sheet$rows, 2:20)
   expect_identical(raw$sheet$cols, 1:2)
-  expect_identical(raw$sheet$header_row, 1L)
+  expect_identical(raw$sheet$header_rows, 1L)
 
   raw_xls <- read_mixcel_raw_(test_sheet("types.xls"), sheet = "smorgasbord")
   expect_identical(raw_xls$columns[[2]]$type, col$type)

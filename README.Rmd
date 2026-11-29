@@ -68,3 +68,12 @@ Errors are kept as `xl_error` values rather than becoming `NA`:
 ```{r errors}
 xl_error(c("#N/A", "#DIV/0!"))
 ```
+
+Headers that span several rows, with labels merged over the columns they
+cover, are read as a hierarchy of nested data frame columns:
+
+```{r headers}
+df <- read_mixcel(mixcel_example("headers.xlsx"), col_rows = 2)
+df
+df$Revenue
+```

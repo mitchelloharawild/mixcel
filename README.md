@@ -57,3 +57,22 @@ xl_error(c("#N/A", "#DIV/0!"))
 #> <xl_error[2]>
 #> [1] #N/A    #DIV/0!
 ```
+
+Headers that span several rows, with labels merged over the columns they
+cover, are read as a hierarchy of nested data frame columns:
+
+``` r
+df <- read_mixcel(mixcel_example("headers.xlsx"), col_rows = 2)
+df
+#> # A tibble: 2 × 3
+#>   Region Revenue$`2020` $`2021` $`2022` Costs$`2020` $`2021`
+#>   <chr>           <dbl>   <dbl>   <dbl>        <dbl>   <dbl>
+#> 1 North              10      12      13            5       6
+#> 2 South               8       9      11            4       4
+df$Revenue
+#> # A tibble: 2 × 3
+#>   `2020` `2021` `2022`
+#>    <dbl>  <dbl>  <dbl>
+#> 1     10     12     13
+#> 2      8      9     11
+```

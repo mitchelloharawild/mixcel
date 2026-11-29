@@ -5,6 +5,12 @@
   xlsx files with readxl's reader, keeping every cell's own type: single-type
   columns are plain vectors, mixed columns are vecvecs, and errors are
   `xl_error` values.
+* `read_mixcel()` reads headers of several rows with `col_rows`. The column
+  names form a hierarchy, returned as nested data frame columns: a label
+  merged over several columns becomes a data frame column holding them.
+  `col_span` also lets blank cells and repeated labels span columns,
+  `col_sep` flattens the names instead (`"Revenue_2020"`), and `col_names`
+  takes a nested list of names.
 * The internal raw reader now decodes the xls style table (XF records,
   fonts, number formats and the file's colour palette) and gives blank xls
   cells inside the area their cell, row or column style, as for xlsx.

@@ -24,7 +24,7 @@
 #include "cpp11/strings.hpp"
 
 // The area read: rows first..last and columns first..last (0-based,
-// inclusive), including the header row. Empty if first > last.
+// inclusive), including the header rows. Empty if first > last.
 struct SheetArea {
   int firstRow, lastRow, firstCol, lastCol;
   bool empty() const { return firstRow < 0 || firstCol < 0 ||
