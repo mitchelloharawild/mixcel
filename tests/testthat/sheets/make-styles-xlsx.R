@@ -3,6 +3,11 @@
 # spreadsheet writers don't give). Run from the package root:
 #   Rscript tests/testthat/sheets/make-styles-xlsx.R
 # Requires the zip package.
+#
+# styles.xls is styles.xlsx converted by LibreOffice (BIFF8, with a PALETTE
+# record holding the theme colours), from tests/testthat/sheets:
+#   soffice --headless --convert-to xls styles.xlsx
+# The conversion is lossy (see test-styles.R for what survives).
 
 write_xlsx_parts <- function(path, sheet, styles, theme = NULL) {
   dir <- tempfile("xlsx")
