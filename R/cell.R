@@ -145,14 +145,37 @@ mixcel_is_styled <- function(x) {
 
 # Printing ---------------------------------------------------------------------
 
+# The values formatted as for a plain vector, then styled with each cell's
+# font colour, fill, bold, italic, underline and strikethrough (in consoles
+# with colours).
 #' @export
 format.mixcel <- function(x, ...) {
-  format(cell_value(x), ...)
+  style_text(format(cell_value(x), ...), cell_style(x))
 }
 
+# Printed as print() lays out a plain vector, with "[i]" indices, but laid
+# out by the width of the unstyled text so the ANSI codes don't misalign it.
 #' @export
 obj_print_data.mixcel <- function(x, ...) {
-  vctrs::obj_print_data(cell_value(x), ...)
+  if (length(x) == 0L) {
+    return(invisible(x))
+  }
+  if (!crayon::has_color() || !mixcel_is_styled(x) || !is.null(names(x))) {
+    vctrs::obj_print_data(cell_value(x), ...)
+    return(invisible(x))
+  }
+  plain <- format(cell_value(x), ...)
+  plain[is.na(plain)] <- "NA"
+  plain <- format(plain)
+  styled <- style_text(plain, cell_style(x))
+  n <- length(x)
+  idx_width <- nchar(n) + 2L
+  per_line <- max(1L, (getOption("width") - idx_width) %/% (max(nchar(plain, "width")) + 1L))
+  for (start in seq(1L, n, by = per_line)) {
+    i <- start:min(n, start + per_line - 1L)
+    idx <- formatC(paste0("[", start, "]"), width = idx_width)
+    cat(idx, " ", paste(styled[i], collapse = " "), "\n", sep = "")
+  }
   invisible(x)
 }
 

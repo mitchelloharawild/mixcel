@@ -37,6 +37,7 @@ BugReports: https://github.com/mitchelloharawild/mixcel/issues
 Imports:
     cellranger,
     cli,
+    crayon,
     grDevices,
     pillar,
     rlang,

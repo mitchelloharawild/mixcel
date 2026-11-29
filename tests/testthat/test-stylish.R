@@ -200,3 +200,27 @@ test_that("dplyr verbs keep each cell's style", {
   )
   expect_identical(style_table(j$value), style_table(df$value)[c(2, 1), ])
 })
+
+test_that("format() and print() show cell styles in consoles with colours", {
+  x <- add_style(
+    c("hi", "there"),
+    font = list(bold = TRUE, italic = TRUE, color = "#0000FF"),
+    fill = list(pattern = "solid", color = "#FFFF00")
+  )
+  withr::local_options(crayon.enabled = FALSE)
+  expect_identical(format(x), c("hi   ", "there"))
+  expect_identical(utils::capture.output(print(x))[[2]], "[1] hi    there")
+
+  withr::local_options(crayon.enabled = TRUE, crayon.colors = 256L, cli.num_colors = 256L)
+  out <- format(x)
+  expect_identical(crayon::strip_style(out), c("hi   ", "there"))
+  expect_match(out[[1]], "\033[1m", fixed = TRUE)
+  expect_match(out[[1]], "\033[3m", fixed = TRUE)
+  expect_match(out[[1]], "\033[48;5;", fixed = TRUE)
+  expect_match(out[[1]], "\033[38;5;", fixed = TRUE)
+  printed <- utils::capture.output(print(x))
+  expect_identical(crayon::strip_style(printed[[2]]), "[1] hi    there")
+  # black text without a fill keeps the console's colour
+  y <- add_style("a", font = list(color = "#000000"))
+  expect_identical(format(y), "a")
+})

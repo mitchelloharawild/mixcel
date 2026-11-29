@@ -151,6 +151,38 @@ format_style_rows <- function(s) {
   out
 }
 
+# Apply each cell's style to its text with crayon: font colour, solid fill as
+# the background colour, bold, italic, underline and strikethrough. A no-op
+# where the console has no colours (crayon::has_color()), e.g. in tests.
+# Black text without a fill is left in the console's colour, as Excel's
+# default black font would be unreadable on a dark background.
+style_text <- function(text, style) {
+  if (!crayon::has_color() || length(text) == 0L) {
+    return(text)
+  }
+  s <- vctrs::vec_data(style)
+  fill <- !is.na(s$fill_pattern) & s$fill_pattern != "none" & !is.na(s$fill_fg_color)
+  color <- !is.na(s$font_color) & (toupper(s$font_color) != "#000000" | fill)
+  underline <- !is.na(s$font_underline) & s$font_underline != "none"
+  for (i in seq_along(text)) {
+    if (is.na(text[[i]])) next
+    out <- text[[i]]
+    if (color[[i]]) out <- ansi_color(s$font_color[[i]])(out)
+    if (fill[[i]]) out <- ansi_color(s$fill_fg_color[[i]], bg = TRUE)(out)
+    if (s$font_bold[[i]] %in% TRUE) out <- crayon::bold(out)
+    if (s$font_italic[[i]] %in% TRUE) out <- crayon::italic(out)
+    if (underline[[i]]) out <- crayon::underline(out)
+    if (s$font_strike[[i]] %in% TRUE) out <- crayon::strikethrough(out)
+    text[[i]] <- out
+  }
+  text
+}
+
+# A crayon style for a "#RRGGBB" colour, ignoring colours crayon can't use.
+ansi_color <- function(color, bg = FALSE) {
+  tryCatch(crayon::make_style(color, bg = bg), error = function(e) identity)
+}
+
 #' @export
 vec_ptype_full.mixcel_stylish <- function(x, ...) "stylish"
 
