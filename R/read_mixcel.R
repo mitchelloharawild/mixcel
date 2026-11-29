@@ -211,8 +211,13 @@ read_mixcel_ <- function(
 #'     style-only cell record, else their row's, else their column's default
 #'     style, else `NA`.
 #'   * `is_formula`: logical, per row.
-#' * `col_names`: the header row as text (`NA` if blank or `col_names` is not
-#'   `TRUE`), and `header_style`: the header cells' style ids (as `style`).
+#' * `col_names`: character matrix, `col_rows` by the number of columns, the
+#'   header rows as text (row `r` is header row `r`; `NA` if blank). Zero rows
+#'   if `col_rows = 0`; zero columns if the area is empty. The header rows are
+#'   read whatever `col_names` is: deciding what to do with them is left to
+#'   the caller.
+#' * `header_style`: integer matrix, the same shape as `col_names`, the
+#'   header cells' style ids (as `style`).
 #' * `styles`: the style table (see `style_table_schema()` in R/styles.R),
 #'   only the rows used by the cells read, in order of their original index.
 #' * `comments`: tibble `row, col, author, text, threaded`, one row per
@@ -227,11 +232,14 @@ read_mixcel_ <- function(
 #'   zero rows.
 #' * `sheet`: a list describing the sheet and the area read. All row and
 #'   column numbers are sheet-absolute and 1-based. "The area" is
-#'   `header_row` (if any) plus `rows`, by `cols`; metadata is returned only
-#'   where it meets the area.
+#'   `header_rows` plus `rows`, by `cols`; metadata is returned only where it
+#'   meets the area.
 #'   * `name`: the sheet name;
-#'   * `header_row`: the row the column names came from (`NA` if none);
-#'   * `rows`, `cols`: integer, the data rows and the columns read;
+#'   * `header_rows`: integer, the `col_rows` header rows: consecutive rows
+#'     from the first row of the area, whether or not they hold cells
+#'     (`integer(0)` if `col_rows = 0` or the area is empty);
+#'   * `rows`, `cols`: integer, the data rows (after the header rows) and the
+#'     columns read;
 #'   * `merges`: tibble `first_row, first_col, last_row, last_col`, one row
 #'     per merged range that overlaps the area (the range is given whole,
 #'     even where it extends beyond the area);
@@ -251,6 +259,9 @@ read_mixcel_ <- function(
 #'     `customHeight`, xls `fUnsynced`).
 #'
 #' @inheritParams read_mixcel
+#' @param col_rows The number of header rows (0 or more), read from the first
+#'   row of the area. `NULL` means 1 if `col_names = TRUE`, else 0 (see
+#'   `check_col_rows()`).
 #' @param format `"xls"` or `"xlsx"`.
 #' @keywords internal
 #' @noRd
@@ -259,6 +270,7 @@ read_mixcel_raw_ <- function(
   sheet = NULL,
   range = NULL,
   col_names = TRUE,
+  col_rows = NULL,
   na = character(),
   trim_ws = FALSE,
   skip = 0,
@@ -278,13 +290,14 @@ read_mixcel_raw_ <- function(
     read_fun <- read_xlsx_raw_
   }
   check_col_names(col_names)
+  col_rows <- check_col_rows(col_rows, col_names)
   sheet <- standardise_sheet(sheet, range, sheets_fun(path))
   shim <- !is.null(range)
   limits <- standardise_limits(
     range,
     skip,
     n_max,
-    has_col_names = isTRUE(col_names)
+    col_rows = col_rows
   )
   na <- check_na(na)
   trim_ws <- check_bool(trim_ws, "trim_ws")
@@ -294,7 +307,7 @@ read_mixcel_raw_ <- function(
     sheet_i = sheet,
     limits = limits,
     shim = shim,
-    has_col_names = isTRUE(col_names),
+    col_rows = col_rows,
     na = na,
     trim_ws = trim_ws,
     progress = progress
@@ -334,7 +347,8 @@ mixcel_tibble <- function(raw, col_names = TRUE, .name_repair = "unique") {
     }
     nms <- col_names
   } else if (isTRUE(col_names)) {
-    nms <- raw$col_names
+    # the last header row (until multi-row headers are built)
+    nms <- raw$col_names[nrow(raw$col_names), ]
   } else {
     nms <- rep(NA_character_, p)
   }
@@ -429,11 +443,12 @@ standardise_sheet <- function(sheet, range, sheet_names) {
 ## NA becomes -1 and means "unspecified", by convention
 ## if both min and max are -1, for rows or cols, means "read them all"
 ## min_row = -2 is a special flag meaning "read no rows"
-standardise_limits <- function(range, skip, n_max, has_col_names) {
+## without range, col_rows header rows are read on top of the n_max data rows
+standardise_limits <- function(range, skip, n_max, col_rows) {
   if (is.null(range)) {
     skip <- check_non_negative_integer(skip, "skip")
     n_max <- check_non_negative_integer(n_max, "n_max")
-    n_read <- if (has_col_names) n_max + 1 else n_max
+    n_read <- n_max + col_rows
     limits <- c(
       min_row = if (n_read > 0) skip else -2,
       max_row = if (n_read == Inf || n_read == 0) NA else skip + n_read - 1,
@@ -470,6 +485,31 @@ check_col_names <- function(col_names) {
     stop("`col_names` must be a logical or character vector", call. = FALSE)
   }
   invisible(col_names)
+}
+
+# The number of header rows: by default 1 if col_names = TRUE, else 0
+check_col_rows <- function(col_rows, col_names) {
+  if (is.null(col_rows)) {
+    return(if (isTRUE(col_names)) 1L else 0L)
+  }
+  if (
+    length(col_rows) != 1 || !is.numeric(col_rows) || is.na(col_rows) ||
+      !is_integerish(col_rows) || col_rows < 0 ||
+      col_rows > .Machine$integer.max
+  ) {
+    cli::cli_abort(
+      "{.arg col_rows} must be a single non-negative whole number.",
+      call = NULL
+    )
+  }
+  col_rows <- as.integer(col_rows)
+  if (isTRUE(col_names) && col_rows == 0L) {
+    cli::cli_abort(
+      "{.code col_names = TRUE} needs at least one header row, not {.code col_rows = 0}.",
+      call = NULL
+    )
+  }
+  col_rows
 }
 
 check_na <- function(na) {

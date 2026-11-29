@@ -5,13 +5,19 @@ limitize <- function(x) {
   stats::setNames(as.integer(x), c("min_row", "max_row", "min_col", "max_col"))
 }
 
-test_that("standardise_limits() handles n_max and col_names", {
-  l <- standardise_limits(range = NULL, skip = 0, n_max = 0, has_col_names = FALSE)
+test_that("standardise_limits() handles n_max and col_rows", {
+  l <- standardise_limits(range = NULL, skip = 0, n_max = 0, col_rows = 0)
   expect_identical(l, limitize(c(-2, -1, -1, -1)))
-  l <- standardise_limits(range = NULL, skip = 3, n_max = 0, has_col_names = TRUE)
+  l <- standardise_limits(range = NULL, skip = 3, n_max = 0, col_rows = 1)
   expect_identical(l, limitize(c(3, 3, -1, -1)))
-  l <- standardise_limits(range = NULL, skip = 3, n_max = 5, has_col_names = FALSE)
+  l <- standardise_limits(range = NULL, skip = 3, n_max = 5, col_rows = 0)
   expect_identical(l, limitize(c(3, 7, -1, -1)))
+  l <- standardise_limits(range = NULL, skip = 3, n_max = 5, col_rows = 3)
+  expect_identical(l, limitize(c(3, 10, -1, -1)))
+  l <- standardise_limits(range = NULL, skip = 3, n_max = 0, col_rows = 2)
+  expect_identical(l, limitize(c(3, 4, -1, -1)))
+  l <- standardise_limits(range = NULL, skip = 3, n_max = Inf, col_rows = 2)
+  expect_identical(l, limitize(c(3, -1, -1, -1)))
 })
 
 ref_geometry <- tibble::tibble(
@@ -66,7 +72,7 @@ test_that("cell_rows(), cell_cols() and open rectangles work", {
 
 test_that("raw output records the sheet-absolute area", {
   raw <- read_mixcel_raw_(test_sheet("geometry.xlsx"), range = "A2:E7")
-  expect_identical(raw$sheet$header_row, 2L)
+  expect_identical(raw$sheet$header_rows, 2L)
   expect_identical(raw$sheet$rows, 3:7)
   expect_identical(raw$sheet$cols, 1:5)
   # shim cells have no style

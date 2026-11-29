@@ -129,7 +129,8 @@ finalise_styles <- function(raw) {
     col
   })
   if (!is.null(raw$header_style)) {
-    raw$header_style <- renumber(raw$header_style)
+    # keeps its dim
+    raw$header_style[] <- renumber(raw$header_style)
   }
   raw$styles <- vctrs::vec_slice(styles, used)
   raw

@@ -18,7 +18,7 @@ test_that("sheet metadata has its structure, also when empty", {
   for (ext in c("xlsx", "xls")) {
     sheet <- read_meta(ext = ext)$sheet
     expect_named(sheet, c(
-      "name", "header_row", "rows", "cols", "merges", "hidden_rows",
+      "name", "header_rows", "rows", "cols", "merges", "hidden_rows",
       "hidden_cols", "col_widths", "row_heights"
     ))
     expect_named(sheet$merges, c("first_row", "first_col", "last_row", "last_col"))
@@ -81,7 +81,7 @@ test_that("widths and heights cover the area, header row included", {
   sheet <- read_meta(range = "C3:D4", col_names = FALSE)$sheet
   expect_identical(sheet$col_widths$col, 3:4)
   expect_identical(sheet$row_heights$row, 3:4)
-  expect_true(is.na(sheet$header_row))
+  expect_identical(sheet$header_rows, integer(0))
 
   # LibreOffice rounds widths to its own pixel metrics, and recomputes
   # heights that were not set by hand (row 5)
