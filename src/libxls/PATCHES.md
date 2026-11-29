@@ -2,10 +2,21 @@
 
 The files in this directory are libxls (<https://github.com/libxls/libxls>,
 BSD 2-clause; see the header of each file and `LICENSE.note`), copied
-unchanged from readxl 1.6.0.9000 (readxl commit `dec72cd`).
+from readxl 1.6.0.9000 (readxl commit `dec72cd`) and then brought forward
+to a later upstream commit.
 
-* Upstream: libxls v1.6.4, commit `34c7cc6` (as recorded in readxl's
+* readxl vendors libxls v1.6.4, commit `34c7cc6` (as recorded in readxl's
   DESCRIPTION `Note:` field).
+* mixcel's base is upstream `93f1ad5` (`v1.6.4-4-g93f1ad5`). The four
+  upstream commits after `34c7cc6` were applied as diffs to `xls.c` and
+  `xlstool.c` (they applied cleanly with small line offsets):
+  * `5bfc669` Grow the `xls_getCSS` buffer as rules are appended
+    (`xlstool.c`; the test file and `test.c` parts are not vendored).
+  * `ddd6b8c` Zero the XF entries added for BIFF5 records, and keep the
+    BIFF5 colour word in `groundcolor` (`xls.c`, `xls_addXF5()`).
+  * `0f07eaa` Fuzz `xls_getCSS` too (fuzz harness only; nothing to vendor).
+  * `93f1ad5` Bounds-check the fallback index in `xls_getColor`
+    (`xlstool.c`).
 * readxl's own changes are marked `// --- Start readxl ---` /
   `// --- End readxl ---`: include paths prefixed with `libxls/`, `cran.h`
   masking of `printf`/`fprintf` for R CMD check (in `xlstypes.h`), and the
