@@ -206,12 +206,18 @@ read_mixcel_ <- function(
 #'     `1` num, `2` dttm, `3` lgl, `4` chr, `5` err);
 #'   * `pos`: integer, per row, 1-based position within that slot (`NA` for
 #'     blanks);
-#'   * `style`: integer, per row, the cell's style id (the xf / `cellXfs`
-#'     index + 1), `NA` when the cell has no record;
+#'   * `style`: integer, per row, the cell's style id: a 1-based row of
+#'     `styles`. Blank cells inside the area take the style of their
+#'     style-only cell record, else their row's, else their column's default
+#'     style, else `NA`. (xls, for now: the raw XF index + 1, and holes are
+#'     `NA`.)
 #'   * `is_formula`: logical, per row.
 #' * `col_names`: the header row as text (`NA` if blank or `col_names` is not
-#'   `TRUE`), and `header_style`: the header cells' style ids.
-#' * `styles`, `comments`: `NULL` for now.
+#'   `TRUE`), and `header_style`: the header cells' style ids (as `style`).
+#' * `styles`: the style table (see `style_table_schema()` in R/styles.R),
+#'   only the rows used by the cells read, in order of their original index.
+#'   `NULL` for xls, for now.
+#' * `comments`: `NULL` for now.
 #' * `sheet`: `list(name, header_row, rows, cols)` with sheet-absolute
 #'   (1-based) row and column numbers of the area read.
 #'
@@ -254,7 +260,7 @@ read_mixcel_raw_ <- function(
   na <- check_na(na)
   trim_ws <- check_bool(trim_ws, "trim_ws")
   progress <- check_bool(progress, "progress")
-  read_fun(
+  raw <- read_fun(
     path = path,
     sheet_i = sheet,
     limits = limits,
@@ -264,6 +270,7 @@ read_mixcel_raw_ <- function(
     trim_ws = trim_ws,
     progress = progress
   )
+  finalise_styles(raw)
 }
 
 # Building the tibble ----------------------------------------------------------

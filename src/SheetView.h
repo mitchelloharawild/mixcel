@@ -62,6 +62,7 @@ public:
   int ncol() const { return cs_.ncol(); }
   int nrow() const { return cs_.nrow(); }
   std::string sheetName() const { return cs_.sheetName(); }
+  const typename T::Book& workbook() const { return wb_; }
 
   // Header row: names (as text, NA if blank) and style ids (xf + 1, NA if the
   // header cell has no record).

@@ -3,7 +3,8 @@
 //
 // mixcel: no column types or guessing. The reader returns, per column, one
 // vector per cell type plus an index (see SheetView::readRaw()), alongside
-// header and sheet metadata. Style table and comments are filled in later.
+// header and sheet metadata, and (xlsx only, for now) the style table.
+// Comments are filled in later.
 
 #include <string>
 
@@ -13,6 +14,20 @@
 #include "cpp11/strings.hpp"
 
 #include "SheetView.h"
+
+// The workbook's style table as a named list of columns (see Styles.h), or
+// NULL. R (finalise_styles() in R/styles.R) coerces it to the schema, drops
+// unused rows and renumbers the style ids.
+//
+// xls: not decoded yet, so NULL, and xls style ids stay raw XF index + 1.
+// The xls phase should fill a StyleTable from libxls' xfs/fonts/formats and
+// return styleTable().toList() here, exactly as for xlsx.
+inline SEXP styleList(const XlsxWorkBook& wb) {
+  return wb.styleTable().toList();
+}
+inline SEXP styleList(const XlsWorkBook& /* wb */) {
+  return R_NilValue;
+}
 
 template <typename T>
 cpp11::list read_raw_(
@@ -56,7 +71,7 @@ cpp11::list read_raw_(
     "columns"_nm = columns,
     "col_names"_nm = col_names,
     "header_style"_nm = header_style,
-    "styles"_nm = R_NilValue,   // style table: later
+    "styles"_nm = styleList(ws.workbook()),
     "comments"_nm = R_NilValue, // comments: later
     "sheet"_nm = ws.area(has_col_names && ws.ncol() > 0)
   });
