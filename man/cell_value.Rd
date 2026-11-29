@@ -21,7 +21,8 @@ cell_style(x)
 styles: a plain vector if all non-blank cells share one type (blank cells
 are \code{NA}), a logical vector of \code{NA} if there are no values, and otherwise a
 mixed-type \link[vecvec:vecvec]{vecvec}. \code{cell_style()} returns their
-formatting as a \link{stylish} vector.
+formatting as a \link{stylish} vector (missing styles for cells without
+formatting).
 }
 \examples{
 df <- read_mixcel(mixcel_example("clippy.xlsx"))

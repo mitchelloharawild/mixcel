@@ -21,8 +21,11 @@
   threaded comments, and xls (BIFF8) comments, read by a patch to the
   embedded libxls.
 * `read_mixcel()` now keeps every cell's formatting: each column is a
-  `mixcel` vector, a vecvec of cells that each keep their own value, type
-  and style (blank cells keep their style too). Column types show the type
+  `mixcel` vector, a vecvec of the cell values with their styles attached
+  (blank cells keep their style too). A column of one type is stored as the
+  plain vector of that type, so base R functions such as `paste()`,
+  `toupper()` and `as.numeric()` work on it, and subsetting, sorting,
+  `c()` and dplyr verbs keep each cell's style with its value. Column types show the type
   of the values, marked with `~` if the cells are styled, e.g. `<chr~>` or
   `<vecvec~>` for mixed types. `cell_value()` gives the values as before (plain vectors for
   single-type columns, vecvecs for mixed ones) and `cell_style()` the styles.
@@ -32,3 +35,8 @@
   Styles from different workbooks combine, and compare equal when their
   properties are.
 * New `mixcel()` creates cells from values, with or without styles.
+* New `add_style()` sets the formatting of cells: given plain values it
+  returns styled cells (e.g. `add_style("hello", font = list(bold = TRUE))`),
+  and given cells read from a file it changes only the properties given.
+  Font, fill, border, alignment, protection and number format properties are
+  vectorised, so it works in `dplyr::mutate()`.
