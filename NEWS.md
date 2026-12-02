@@ -40,3 +40,9 @@
   and given cells read from a file it changes only the properties given.
   Font, fill, border, alignment, protection and number format properties are
   vectorised, so it works in `dplyr::mutate()`.
+* Cells now keep their comments: `read_mixcel()` attaches xlsx legacy and
+  threaded comments (with their replies) and xls comments to their cells.
+  `cell_comment()` returns them as a new `comment` vector, a list of
+  comment threads (`author`, `text`, `time`), one per cell. Commented cells
+  print with a `*`. `mixcel()` gains a `comment` argument, and `xl_comment()`
+  creates comments.

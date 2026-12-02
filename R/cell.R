@@ -7,6 +7,8 @@
 #          mixed-type vecvec otherwise, `unspecified` if there are none
 #   style  a stylish vector (R/stylish.R), one style per cell, blank cells
 #          included
+#   comment a `comment` vector (R/comment.R), one comment thread (or NULL)
+#          per cell
 #
 # vctrs slices, combines and proxies the record, so `[`, `c()`, `rep()`,
 # sorting and dplyr verbs keep each cell's style with its value. The methods
@@ -40,6 +42,9 @@
 #'   values of several types.
 #' @param style A [stylish] vector the same length as `value`, or `NULL` for
 #'   cells without formatting.
+#' @param comment A `comment` vector (see [xl_comment()]) or a character
+#'   vector of comments (`NA` for none), the same length as `value`, or `NULL`
+#'   for cells without comments. Cells with a comment print with a `*`.
 #' @return A `mixcel` vector.
 #' @seealso [cell_value()] and [cell_style()] to take a `mixcel` vector
 #'   apart, [add_style()] to style cells.
@@ -51,7 +56,7 @@
 #' df <- read_mixcel(mixcel_example("clippy.xlsx"))
 #' paste(df$name, "(from clippy.xlsx)")
 #' @export
-mixcel <- function(value = logical(), style = NULL) {
+mixcel <- function(value = logical(), style = NULL, comment = NULL) {
   if (!is.null(style) && !is_stylish(style)) {
     cli::cli_abort("{.arg style} must be a {.cls stylish} vector or {.code NULL}.")
   }
@@ -60,7 +65,17 @@ mixcel <- function(value = logical(), style = NULL) {
       "{.arg style} must have one style per value ({vctrs::vec_size(value)}), not {length(style)}."
     )
   }
-  new_mixcel(value, style)
+  if (!is.null(comment)) {
+    if (!is_xl_comment(comment)) {
+      comment <- xl_comment(comment)
+    }
+    if (length(comment) != vctrs::vec_size(value)) {
+      cli::cli_abort(
+        "{.arg comment} must have one comment per value ({vctrs::vec_size(value)}), not {length(comment)}."
+      )
+    }
+  }
+  new_mixcel(value, style, comment)
 }
 
 #' @rdname mixcel
@@ -70,20 +85,34 @@ is_mixcel <- function(x) {
   inherits(x, "mixcel")
 }
 
-# A mixcel of `value` with `style` (missing styles if NULL). Values that are
-# all missing are blank cells: `unspecified`, so they take the type of the
-# cells they are combined with.
-new_mixcel <- function(value = logical(), style = NULL) {
+# A mixcel of `value` with `style` (missing styles if NULL) and `comment`
+# (no comments if NULL). Values that are all missing are blank cells:
+# `unspecified`, so they take the type of the cells they are combined with.
+new_mixcel <- function(value = logical(), style = NULL, comment = NULL) {
   if (is_mixcel(value)) {
     value <- cell_values_raw(value)
   }
   if (is_bare_missing(value)) {
     value <- vctrs::unspecified(length(value))
   }
+  n <- vctrs::vec_size(value)
   if (is.null(style)) {
-    style <- stylish_na(vctrs::vec_size(value))
+    style <- stylish_na(n)
   }
-  vctrs::new_rcrd(list(value = value, style = style), class = "mixcel")
+  if (is.null(comment)) {
+    comment <- new_xl_comment(vector("list", n))
+  }
+  vctrs::new_rcrd(list(value = value, style = style, comment = comment), class = "mixcel")
+}
+
+# `x` with its values replaced by `value` (of the same size), keeping each
+# cell's style and comment.
+mixcel_set_value <- function(x, value) {
+  if (is_bare_missing(value)) {
+    value <- vctrs::unspecified(length(value))
+  }
+  vctrs::field(x, "value") <- value
+  x
 }
 
 is_bare_missing <- function(x) {
@@ -99,11 +128,13 @@ cell_values_raw <- function(x) vctrs::field(x, "value")
 #' are `NA`), a logical vector of `NA` if there are no values, and otherwise a
 #' mixed-type [vecvec][vecvec::vecvec]. `cell_style()` returns their
 #' formatting as a [stylish] vector (missing styles for cells without
-#' formatting).
+#' formatting). `cell_comment()` returns their comments as a `comment`
+#' vector (`NULL` for cells without a comment).
 #'
 #' @param x A [mixcel] vector.
 #' @return `cell_value()`: a vector of `length(x)`. `cell_style()`: a
-#'   [stylish] vector of `length(x)`.
+#'   [stylish] vector of `length(x)`. `cell_comment()`: a `comment`
+#'   vector of `length(x)`.
 #' @examples
 #' df <- read_mixcel(mixcel_example("clippy.xlsx"))
 #' cell_value(df$value)
@@ -130,6 +161,13 @@ cell_value <- function(x) {
 cell_style <- function(x) {
   check_mixcel(x)
   vctrs::field(x, "style")
+}
+
+#' @rdname cell_value
+#' @export
+cell_comment <- function(x) {
+  check_mixcel(x)
+  vctrs::field(x, "comment")
 }
 
 check_mixcel <- function(x, arg = rlang::caller_arg(x), call = rlang::caller_env()) {
@@ -160,23 +198,52 @@ obj_print_data.mixcel <- function(x, ...) {
   if (length(x) == 0L) {
     return(invisible(x))
   }
-  if (!crayon::has_color() || !mixcel_is_styled(x) || !is.null(names(x))) {
+  commented <- mixcel_has_comments(x)
+  styled <- crayon::has_color() && mixcel_is_styled(x)
+  if ((!styled && !commented) || !is.null(names(x))) {
     vctrs::obj_print_data(cell_value(x), ...)
     return(invisible(x))
   }
   plain <- format(cell_value(x), ...)
   plain[is.na(plain)] <- "NA"
   plain <- format(plain)
-  styled <- style_text(plain, cell_style(x))
+  text <- style_text(plain, cell_style(x))
+  width <- max(nchar(plain, "width"))
+  # cells with a comment are marked with "*", as Excel marks them with a
+  # red triangle
+  if (commented) {
+    text <- paste0(text, comment_marker(has_comment(cell_comment(x))))
+    width <- width + 1L
+  }
   n <- length(x)
   idx_width <- nchar(n) + 2L
-  per_line <- max(1L, (getOption("width") - idx_width) %/% (max(nchar(plain, "width")) + 1L))
+  per_line <- max(1L, (getOption("width") - idx_width) %/% (width + 1L))
   for (start in seq(1L, n, by = per_line)) {
     i <- start:min(n, start + per_line - 1L)
     idx <- formatC(paste0("[", start, "]"), width = idx_width)
-    cat(idx, " ", paste(styled[i], collapse = " "), "\n", sep = "")
+    cat(idx, " ", paste(text[i], collapse = " "), "\n", sep = "")
   }
   invisible(x)
+}
+
+#' @export
+obj_print_footer.mixcel <- function(x, ...) {
+  if (mixcel_has_comments(x)) {
+    cat(pillar::style_subtle("# * has a comment: see `cell_comment()`"), "\n", sep = "")
+  }
+  invisible(x)
+}
+
+# Does any cell have a comment?
+mixcel_has_comments <- function(x) {
+  any(has_comment(cell_comment(x)))
+}
+
+# "*" (red, with colours) for cells with a comment, " " for the others.
+comment_marker <- function(has) {
+  out <- rep(" ", length(has))
+  out[has] <- if (crayon::has_color()) crayon::red("*") else "*"
+  out
 }
 
 #' @export
@@ -199,20 +266,41 @@ type_sum.mixcel <- function(x) {
 #' @exportS3Method pillar::pillar_shaft
 pillar_shaft.mixcel <- function(x, ...) {
   shaft <- pillar::pillar_shaft(cell_value(x), ...)
-  if (!mixcel_is_styled(x)) {
+  styled <- mixcel_is_styled(x)
+  commented <- mixcel_has_comments(x)
+  if (!styled && !commented) {
     return(shaft)
   }
-  attr(shaft, "mixcel_style") <- cell_style(x)
+  if (styled) {
+    attr(shaft, "mixcel_style") <- cell_style(x)
+  }
+  # cells with a comment are marked with "*", one more character
+  if (commented) {
+    attr(shaft, "mixcel_comment") <- has_comment(cell_comment(x))
+    attr(shaft, "width") <- attr(shaft, "width") + 1L
+    attr(shaft, "min_width") <- attr(shaft, "min_width") + 1L
+  }
   class(shaft) <- c("pillar_shaft_mixcel", class(shaft))
   shaft
 }
 
 #' @export
 format.pillar_shaft_mixcel <- function(x, width, ...) {
-  out <- NextMethod()
+  commented <- attr(x, "mixcel_comment")
+  inner <- x
+  class(inner) <- setdiff(class(x), "pillar_shaft_mixcel")
+  out <- format(inner, width = if (is.null(commented)) width else width - 1L, ...)
   # pad (as pillar would later) before styling, so a fill spans the cell
   text <- pillar::align(as.character(out), attr(out, "width"), rlang::`%||%`(attr(out, "align"), "left"))
-  out[] <- style_text(text, attr(x, "mixcel_style"))
+  style <- attr(x, "mixcel_style")
+  if (!is.null(style)) {
+    text <- style_text(text, style)
+  }
+  if (!is.null(commented)) {
+    text <- paste0(text, comment_marker(commented))
+    attr(out, "width") <- attr(out, "width") + 1L
+  }
+  out[] <- text
   out
 }
 
@@ -281,7 +369,7 @@ Ops.mixcel <- function(e1, e2) {
   if (is.logical(res) || length(res) != length(styled)) {
     return(res)
   }
-  new_mixcel(res, cell_style(styled))
+  mixcel_set_value(styled, res)
 }
 
 #' @export
@@ -290,7 +378,7 @@ Math.mixcel <- function(x, ...) {
   if (length(res) != length(x)) {
     return(res)
   }
-  new_mixcel(res, cell_style(x))
+  mixcel_set_value(x, res)
 }
 
 #' @export
@@ -347,13 +435,16 @@ as_mixcel <- function(x) if (is_mixcel(x)) x else new_mixcel(x)
 vec_ptype2.mixcel.mixcel <- function(x, y, ...) {
   new_mixcel(
     value_ptype2(cell_values_raw(x), cell_values_raw(y)),
-    new_stylish()
+    new_stylish(),
+    new_xl_comment()
   )
 }
 
+# Only the values change type; every other field (style, comment) is kept.
 #' @export
 vec_cast.mixcel.mixcel <- function(x, to, ...) {
-  new_mixcel(value_cast(cell_values_raw(x), cell_values_raw(to)), cell_style(x))
+  vctrs::field(x, "value") <- value_cast(cell_values_raw(x), cell_values_raw(to))
+  x
 }
 
 # Plain vectors combine with cells as cells without formatting. Registered

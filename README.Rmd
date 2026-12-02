@@ -91,6 +91,17 @@ functions, take the values out with `cell_value()`:
 df |> dplyr::mutate(chars = nchar(cell_value(name)), name = paste(name, "(Clippy)"))
 ```
 
+Cells keep their comments, including the replies of threaded comments.
+Commented cells print with a `*`, as Excel marks them with a red triangle,
+and `cell_comment()` gives the comments:
+
+```{r comments}
+x <- mixcel(c(10, 12, 9), comment = c(NA, "Estimated by Bob", NA))
+
+cell_comment(x)
+cell_comment(x)[[2]]
+```
+
 Errors are kept as `xl_error` values rather than becoming `NA`:
 
 ```{r errors}

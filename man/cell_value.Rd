@@ -3,18 +3,22 @@
 \name{cell_value}
 \alias{cell_value}
 \alias{cell_style}
+\alias{cell_comment}
 \title{Cell values and styles}
 \usage{
 cell_value(x)
 
 cell_style(x)
+
+cell_comment(x)
 }
 \arguments{
 \item{x}{A \link{mixcel} vector.}
 }
 \value{
 \code{cell_value()}: a vector of \code{length(x)}. \code{cell_style()}: a
-\link{stylish} vector of \code{length(x)}.
+\link{stylish} vector of \code{length(x)}. \code{cell_comment()}: a \code{comment}
+vector of \code{length(x)}.
 }
 \description{
 \code{cell_value()} returns the values of a \link{mixcel} vector without their
@@ -22,7 +26,8 @@ styles: a plain vector if all non-blank cells share one type (blank cells
 are \code{NA}), a logical vector of \code{NA} if there are no values, and otherwise a
 mixed-type \link[vecvec:vecvec]{vecvec}. \code{cell_style()} returns their
 formatting as a \link{stylish} vector (missing styles for cells without
-formatting).
+formatting). \code{cell_comment()} returns their comments as a \code{comment}
+vector (\code{NULL} for cells without a comment).
 }
 \examples{
 df <- read_mixcel(mixcel_example("clippy.xlsx"))

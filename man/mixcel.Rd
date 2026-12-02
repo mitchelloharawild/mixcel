@@ -5,7 +5,7 @@
 \alias{is_mixcel}
 \title{Spreadsheet cells: values with their styles}
 \usage{
-mixcel(value = logical(), style = NULL)
+mixcel(value = logical(), style = NULL, comment = NULL)
 
 is_mixcel(x)
 }
@@ -15,6 +15,10 @@ values of several types.}
 
 \item{style}{A \link{stylish} vector the same length as \code{value}, or \code{NULL} for
 cells without formatting.}
+
+\item{comment}{A \code{comment} vector (see \code{\link[=xl_comment]{xl_comment()}}) or a character
+vector of comments (\code{NA} for none), the same length as \code{value}, or \code{NULL}
+for cells without comments. Cells with a comment print with a \code{*}.}
 
 \item{x}{An object.}
 }

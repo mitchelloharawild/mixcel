@@ -423,7 +423,9 @@ finalise_metadata <- function(raw) {
 mixcel_tibble <- function(raw, col_names = TRUE, col_span = "merged",
                           col_sep = NULL, .name_repair = "unique") {
   styles <- if (is.null(raw$styles)) empty_style_table() else raw$styles
-  cols <- lapply(raw$columns, build_values, styles = styles)
+  cols <- lapply(seq_along(raw$columns), function(j) {
+    build_values(raw$columns[[j]], styles = styles, comment = column_comments(raw, j))
+  })
   p <- length(cols)
   if (p == 0L) {
     return(tibble::tibble())
@@ -470,11 +472,39 @@ header_names_tree <- function(raw, col_span) {
   header_tree(nodes$nodes, nodes$labels)
 }
 
+# The comments on the data cells of column `j` of the area, as an
+# `comment` vector (R/comment.R), one element per data row. The reader gives
+# one row per post, sheet-absolute and ordered by cell, a thread's posts in
+# order (root first).
+column_comments <- function(raw, j) {
+  n <- length(raw$columns[[j]]$type)
+  threads <- vector("list", n)
+  cm <- raw$comments
+  rows <- raw$sheet$rows
+  if (!is.null(cm) && nrow(cm) > 0L && length(rows) == n) {
+    cm <- cm[cm$col == raw$sheet$cols[[j]], , drop = FALSE]
+    pos <- match(cm$row, rows)
+    keep <- !is.na(pos)
+    cm <- cm[keep, , drop = FALSE]
+    pos <- pos[keep]
+    for (p in unique(pos)) {
+      post <- pos == p
+      threads[[p]] <- tibble::tibble(
+        author = cm$author[post],
+        text = cm$text[post],
+        time = as.POSIXct(rep(NA_real_, sum(post)), tz = "UTC")
+      )
+    }
+  }
+  new_xl_comment(threads)
+}
+
 # Turn one raw column into a mixcel vector (R/cell.R): its values (a plain
 # vector if all non-blank cells share one type, a vecvec otherwise, none if
-# all are blank) with every cell's style attached. `styles` is the style
-# table the column's style ids point into.
-build_values <- function(col, styles = empty_style_table()) {
+# all are blank) with every cell's style and comment attached. `styles` is
+# the style table the column's style ids point into; `comment` is from
+# column_comments().
+build_values <- function(col, styles = empty_style_table(), comment = NULL) {
   slots <- col$slots
   slots$err <- new_xl_error(slots$err)
   keep <- lengths(slots) > 0L
@@ -488,17 +518,17 @@ build_values <- function(col, styles = empty_style_table()) {
   style <- stylish_from_ids(ids, styles)
 
   if (!any(keep)) {
-    return(new_mixcel(vctrs::unspecified(length(type)), style))
+    return(new_mixcel(vctrs::unspecified(length(type)), style, comment))
   }
   if (sum(keep) == 1L) {
-    return(new_mixcel(vctrs::vec_slice(slots[[which(keep)]], col$pos), style))
+    return(new_mixcel(vctrs::vec_slice(slots[[which(keep)]], col$pos), style, comment))
   }
   slots <- unname(slots[keep])
   offs <- c(0L, cumsum(lengths(slots)))[seq_along(slots)]
   remap <- rep(NA_integer_, length(keep))
   remap[keep] <- seq_along(slots)
   i <- offs[remap[type]] + col$pos
-  new_mixcel(vecvec::class_vecvec(x = slots, i = i), style)
+  new_mixcel(vecvec::class_vecvec(x = slots, i = i), style, comment)
 }
 
 set_mixcel_names <- function(l, .name_repair = "unique") {
