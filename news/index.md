@@ -63,3 +63,15 @@
   fill, border, alignment, protection and number format properties are
   vectorised, so it works in
   [`dplyr::mutate()`](https://dplyr.tidyverse.org/reference/mutate.html).
+- Cells now keep their comments:
+  [`read_mixcel()`](https://pkg.mitchelloharawild.com/mixcel/reference/read_mixcel.md)
+  attaches xlsx legacy and threaded comments (with their replies) and
+  xls comments to their cells.
+  [`cell_comment()`](https://pkg.mitchelloharawild.com/mixcel/reference/cell_value.md)
+  returns them as a new `comment` vector, a list of comment threads
+  (`author`, `text`, `time`), one per cell. Commented cells print with a
+  `*`.
+  [`mixcel()`](https://pkg.mitchelloharawild.com/mixcel/reference/mixcel.md)
+  gains a `comment` argument, and
+  [`xl_comment()`](https://pkg.mitchelloharawild.com/mixcel/reference/xl_comment.md)
+  creates comments.

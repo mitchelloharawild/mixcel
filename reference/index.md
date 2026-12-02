@@ -12,6 +12,7 @@
   : Specify cells for reading
 - [`cell_value()`](https://pkg.mitchelloharawild.com/mixcel/reference/cell_value.md)
   [`cell_style()`](https://pkg.mitchelloharawild.com/mixcel/reference/cell_value.md)
+  [`cell_comment()`](https://pkg.mitchelloharawild.com/mixcel/reference/cell_value.md)
   : Cell values and styles
 - [`mixcel()`](https://pkg.mitchelloharawild.com/mixcel/reference/mixcel.md)
   [`is_mixcel()`](https://pkg.mitchelloharawild.com/mixcel/reference/mixcel.md)
@@ -43,6 +44,9 @@
   : Style tables and style properties
 - [`is_stylish()`](https://pkg.mitchelloharawild.com/mixcel/reference/stylish.md)
   : Cell style vectors
+- [`xl_comment()`](https://pkg.mitchelloharawild.com/mixcel/reference/xl_comment.md)
+  [`is_xl_comment()`](https://pkg.mitchelloharawild.com/mixcel/reference/xl_comment.md)
+  : Cell comments
 - [`xl_error()`](https://pkg.mitchelloharawild.com/mixcel/reference/xl_error.md)
   [`is_xl_error()`](https://pkg.mitchelloharawild.com/mixcel/reference/xl_error.md)
   : Spreadsheet error values

@@ -4,12 +4,14 @@ styles: a plain vector if all non-blank cells share one type (blank cells
 are NA), a logical vector of NA if there are no values, and otherwise a
 mixed-type vecvec. cell_style() returns their
 formatting as a stylish vector (missing styles for cells without
-formatting)."><meta property="og:description" content="cell_value() returns the values of a mixcel vector without their
+formatting). cell_comment() returns their comments as a comment
+vector (NULL for cells without a comment)."><meta property="og:description" content="cell_value() returns the values of a mixcel vector without their
 styles: a plain vector if all non-blank cells share one type (blank cells
 are NA), a logical vector of NA if there are no values, and otherwise a
 mixed-type vecvec. cell_style() returns their
 formatting as a stylish vector (missing styles for cells without
-formatting)."><meta property="og:image" content="https://pkg.mitchelloharawild.com/mixcel/social-card.png"><meta property="og:image:alt" content="The mixcel hex sticker"><meta name="twitter:card" content="summary"><meta name="twitter:creator" content="@mitchoharawild"><meta name="twitter:site" content="@mitchoharawild"></head><body>
+formatting). cell_comment() returns their comments as a comment
+vector (NULL for cells without a comment)."><meta property="og:image" content="https://pkg.mitchelloharawild.com/mixcel/social-card.png"><meta property="og:image:alt" content="The mixcel hex sticker"><meta name="twitter:card" content="summary"><meta name="twitter:creator" content="@mitchoharawild"><meta name="twitter:site" content="@mitchoharawild"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -48,14 +50,17 @@ styles: a plain vector if all non-blank cells share one type (blank cells
 are <code>NA</code>), a logical vector of <code>NA</code> if there are no values, and otherwise a
 mixed-type <a href="https://pkg.mitchelloharawild.com/vecvec/reference/vecvec.html" class="external-link">vecvec</a>. <code>cell_style()</code> returns their
 formatting as a <a href="stylish.html">stylish</a> vector (missing styles for cells without
-formatting).</p>
+formatting). <code>cell_comment()</code> returns their comments as a <code>comment</code>
+vector (<code>NULL</code> for cells without a comment).</p>
     </div>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cell_value</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">cell_style</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">cell_style</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">cell_comment</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -69,7 +74,8 @@ formatting).</p>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>cell_value()</code>: a vector of <code>length(x)</code>. <code>cell_style()</code>: a
-<a href="stylish.html">stylish</a> vector of <code>length(x)</code>.</p>
+<a href="stylish.html">stylish</a> vector of <code>length(x)</code>. <code>cell_comment()</code>: a <code>comment</code>
+vector of <code>length(x)</code>.</p>
     </div>
 
     <div class="section level2">

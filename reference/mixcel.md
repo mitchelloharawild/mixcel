@@ -14,7 +14,7 @@ values and, optionally, styles; combine them with
 ## Usage
 
 ``` r
-mixcel(value = logical(), style = NULL)
+mixcel(value = logical(), style = NULL, comment = NULL)
 
 is_mixcel(x)
 ```
@@ -33,6 +33,14 @@ is_mixcel(x)
   [stylish](https://pkg.mitchelloharawild.com/mixcel/reference/stylish.md)
   vector the same length as `value`, or `NULL` for cells without
   formatting.
+
+- comment:
+
+  A `comment` vector (see
+  [`xl_comment()`](https://pkg.mitchelloharawild.com/mixcel/reference/xl_comment.md))
+  or a character vector of comments (`NA` for none), the same length as
+  `value`, or `NULL` for cells without comments. Cells with a comment
+  print with a `*`.
 
 - x:
 

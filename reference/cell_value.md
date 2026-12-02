@@ -8,7 +8,9 @@ no values, and otherwise a mixed-type
 [vecvec](https://pkg.mitchelloharawild.com/vecvec/reference/vecvec.html).
 `cell_style()` returns their formatting as a
 [stylish](https://pkg.mitchelloharawild.com/mixcel/reference/stylish.md)
-vector (missing styles for cells without formatting).
+vector (missing styles for cells without formatting). `cell_comment()`
+returns their comments as a `comment` vector (`NULL` for cells without a
+comment).
 
 ## Usage
 
@@ -16,6 +18,8 @@ vector (missing styles for cells without formatting).
 cell_value(x)
 
 cell_style(x)
+
+cell_comment(x)
 ```
 
 ## Arguments
@@ -30,7 +34,8 @@ cell_style(x)
 
 `cell_value()`: a vector of `length(x)`. `cell_style()`: a
 [stylish](https://pkg.mitchelloharawild.com/mixcel/reference/stylish.md)
-vector of `length(x)`.
+vector of `length(x)`. `cell_comment()`: a `comment` vector of
+`length(x)`.
 
 ## Examples
 
